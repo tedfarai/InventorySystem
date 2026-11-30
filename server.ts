@@ -531,6 +531,8 @@ async function startServer() {
   });
 
   app.post('/api/ai/category-reorder-forecast', async (req: Request, res: Response) => {
+    if (!requireSameOrigin(req, res)) return;
+    if (!requireUser(req, res)) return;
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -678,6 +680,8 @@ async function startServer() {
   });
 
   app.post('/api/ai-insights', async (req: Request, res: Response) => {
+    if (!requireSameOrigin(req, res)) return;
+    if (!requireUser(req, res)) return;
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({

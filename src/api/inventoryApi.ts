@@ -10,6 +10,7 @@ import type {
   StockAdjustmentRequest,
   StockItem,
 } from '../types';
+import { asArray } from '../utils/arrayUtils';
 
 export interface InventoryState {
   stockItems: StockItem[];
@@ -136,7 +137,7 @@ export const authApi = {
         suppressAuthReset: true,
       });
       return {
-        users: Array.isArray(result.users) ? result.users : [],
+        users: asArray<AdminUser>(result.users),
         needsSetup: Boolean(result.needsSetup),
         directoryRestricted: false,
       };

@@ -1,50 +1,28 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  Play,
-  PackagePlus,
-  Send,
   Lock,
   LogIn,
   Search,
-  Plus,
-  Filter,
-  CheckCircle2,
-  AlertCircle,
   AlertTriangle,
-  AlertOctagon,
-  Clock,
-  Check,
   CheckSquare,
   FolderOpen,
   FileSpreadsheet,
   Shield,
   Layers,
-  Sparkles,
   Building2,
-  ArrowRightLeft,
-  Edit3,
   Crown,
-  FileText,
-  FolderPlus,
   ExternalLink,
   SlidersHorizontal,
   LockKeyhole,
-  Info,
   Database,
-  Archive,
   History,
   RefreshCw,
   Package,
-  Download,
-  Save,
-  Loader2,
-  RotateCcw,
   ChevronDown,
   ChevronRight,
   Calendar,
   Truck,
-  Trash2,
   Coins,
 } from 'lucide-react';
 import {
@@ -99,7 +77,7 @@ import { useToast } from '../../context/ToastContext';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts';
 import { useWriteGuard } from '../../hooks/useWriteGuard';
 import { SearchHighlightText } from '../common/SearchHighlightText';
-import { formatCurrency, convertCurrency, getExchangeRate } from '../../utils/currencyUtils';
+import { formatCurrency, convertCurrency } from '../../utils/currencyUtils';
 import { UsageTrendIndicator } from '../common/UsageTrendIndicator';
 import type { VoucherPdfFile } from '../../utils/voucherPdfGenerator';
 import { analyzeReorderInventory } from '../../utils/reorderInventoryAnalysis';
@@ -241,8 +219,6 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   onCreateBackup = () => ({} as any),
   onRestoreBackup = () => {},
   onImportBackup = () => false,
-  onDeleteBackup,
-  onPruneBackups,
   externalAction,
   onClearExternalAction,
   onActiveSheetChange,

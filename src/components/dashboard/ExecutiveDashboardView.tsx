@@ -8,29 +8,17 @@ import {
   Activity,
   ShieldAlert,
   Layers,
-  ArrowUpRight,
   ArrowDownToLine,
   Send,
   Building2,
   Database,
   CheckCircle2,
-  AlertTriangle,
   FileSpreadsheet,
-  Settings,
-  Eye,
-  EyeOff,
   Sparkles,
-  RefreshCw,
-  Clock,
   ChevronRight,
-  Filter,
   Check,
-  FolderOpen,
-  BarChart3,
-  Brain,
   DollarSign,
   Coins,
-  Repeat,
   CalendarClock,
 } from 'lucide-react';
 import {
@@ -56,12 +44,11 @@ import { SupplierPriceCostPanel } from './SupplierPriceCostPanel';
 import { PredictiveReorderModule } from './PredictiveReorderModule';
 import {
   formatCurrency,
-  formatDualCurrency,
-  getExchangeRate,
   getDashboardCurrencyMode,
   setDashboardCurrencyMode,
   DashboardCurrencyMode,
 } from '../../utils/currencyUtils';
+import { asArray } from '../../utils/arrayUtils';
 
 interface ExecutiveDashboardViewProps {
   stockItems: StockItem[];
@@ -137,7 +124,6 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   movementLogs = [],
   departments = [],
   adjustmentRequests = [],
-  currentUser,
   receivedDocs = [],
   backups = [],
   initialViewMode = 'overview',
@@ -207,10 +193,9 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   };
 
   // Safe data arrays
-  const safeStock = Array.isArray(stockItems) ? stockItems : [];
-  const safeLogs = Array.isArray(movementLogs) ? movementLogs : [];
-  const safeDepts = Array.isArray(departments) ? departments : [];
-  const safeRequests = Array.isArray(adjustmentRequests) ? adjustmentRequests : [];
+  const safeStock = asArray<StockItem>(stockItems);
+  const safeLogs = asArray<MovementLogEntry>(movementLogs);
+  const safeRequests = asArray<StockAdjustmentRequest>(adjustmentRequests);
 
   const activeBaseCurrency: CurrencyCode = currencyMode === 'ZWG' ? 'ZWG' : 'USD';
 

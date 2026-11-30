@@ -112,3 +112,38 @@ test('ignores short INITIAL_ADMIN_PASSWORD on boot and starts safely in setup mo
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('serializes concurrent commits and rejects stale revision winners', async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'inventory-concurrency-test-'));
+  process.env.INITIAL_ADMIN_PASSWORD = 'temporary-test-password';
+
+  try {
+    const backend = await InventoryBackend.open(path.join(directory, 'inventory.sqlite'));
+    const session = await backend.login('ADM001', 'temporary-test-password', 'test');
+    const snapshot = backend.getState();
+    const firstStock = snapshot.state.stockItems.map((item, index) =>
+      index === 0 ? { ...item, Qty: item.Qty + 1 } : item
+    );
+    const secondStock = snapshot.state.stockItems.map((item, index) =>
+      index === 0 ? { ...item, Qty: item.Qty + 2 } : item
+    );
+
+    const results = await Promise.allSettled([
+      backend.commitState(session.user, snapshot.revision, { ...snapshot.state, stockItems: firstStock }),
+      backend.commitState(session.user, snapshot.revision, { ...snapshot.state, stockItems: secondStock }),
+    ]);
+
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+    const rejected = results.find((result) => result.status === 'rejected');
+    assert.ok(rejected);
+    if (rejected.status === 'rejected') {
+      assert.match(rejected.reason instanceof Error ? rejected.reason.message : String(rejected.reason), /Inventory changed on the server/);
+    }
+  } finally {
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    await rm(directory, { recursive: true, force: true });
+  }
+});

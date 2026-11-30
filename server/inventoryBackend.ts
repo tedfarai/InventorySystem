@@ -430,38 +430,44 @@ export class InventoryBackend {
 
   async commitState(user: AdminUser, expectedRevision: number, incoming: unknown): Promise<{ revision: number; state: InventoryState }> {
     if (!Number.isInteger(expectedRevision) || !isRecord(incoming)) throw new Error('A valid expected revision and inventory state are required.');
-    const { revision, state: current } = this.getState();
-    if (revision !== expectedRevision) throw new Error(`Inventory changed on the server (revision ${revision}); refresh and retry.`);
-
-    const next = { ...current, ...incoming, admins: current.admins } as InventoryState;
-    const changed: string[] = [];
-    for (const row of STATE_ROWS) {
-      const changes = hasChanges(current[row.name] as unknown[], next[row.name] as unknown[], row.key);
-      if (!changes.added.length && !changes.changed.length && !changes.removed.length) continue;
-      changed.push(row.name);
-      if (row.name === 'stockItems') {
-        if (!canManageStock(user)) throw new Error('Your role cannot modify stock.');
-        if (changes.removed.length && user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may delete stock items.');
-        for (const item of [...changes.added, ...changes.changed]) {
-          if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) throw new Error('Stock quantities must be finite and non-negative.');
-        }
-      } else if (row.name === 'movementLogs' || row.name === 'issuedDocs' || row.name === 'receivedDocs' || row.name === 'adjustmentDocs') {
-        if (!canManageStock(user)) throw new Error('Your role cannot post inventory transactions.');
-        if (changes.changed.length || changes.removed.length) throw new Error(`${row.name} is append-only.`);
-        assertActor(user, changes.added, ['IssuerID', 'issuerID']);
-      } else if (row.name === 'adjustmentRequests') {
-        if (changes.changed.length || changes.removed.length) {
-          if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may review adjustment requests.');
-        }
-        assertActor(user, changes.added, ['requesterId', 'issuerId']);
-      } else if (row.name === 'departments' || row.name === 'managers') {
-        if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage organization settings.');
-      } else if (row.name === 'backups') {
-        if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage backups.');
-      }
-    }
-
     await this.write(() => {
+      const revisionRow = this.queryOne('SELECT revision, payload FROM inventory_state WHERE id = 1');
+      if (!revisionRow) throw new Error('Inventory state has not been initialized.');
+      const revision = Number(revisionRow.revision);
+      if (revision !== expectedRevision) {
+        throw new Error(`Inventory changed on the server (revision ${revision}); refresh and retry.`);
+      }
+
+      const current = JSON.parse(String(revisionRow.payload)) as InventoryState;
+      current.admins = this.listUsers();
+      const next = { ...current, ...incoming, admins: current.admins } as InventoryState;
+      const changed: string[] = [];
+      for (const row of STATE_ROWS) {
+        const changes = hasChanges(current[row.name] as unknown[], next[row.name] as unknown[], row.key);
+        if (!changes.added.length && !changes.changed.length && !changes.removed.length) continue;
+        changed.push(row.name);
+        if (row.name === 'stockItems') {
+          if (!canManageStock(user)) throw new Error('Your role cannot modify stock.');
+          if (changes.removed.length && user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may delete stock items.');
+          for (const item of [...changes.added, ...changes.changed]) {
+            if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) throw new Error('Stock quantities must be finite and non-negative.');
+          }
+        } else if (row.name === 'movementLogs' || row.name === 'issuedDocs' || row.name === 'receivedDocs' || row.name === 'adjustmentDocs') {
+          if (!canManageStock(user)) throw new Error('Your role cannot post inventory transactions.');
+          if (changes.changed.length || changes.removed.length) throw new Error(`${row.name} is append-only.`);
+          assertActor(user, changes.added, ['IssuerID', 'issuerID']);
+        } else if (row.name === 'adjustmentRequests') {
+          if (changes.changed.length || changes.removed.length) {
+            if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may review adjustment requests.');
+          }
+          assertActor(user, changes.added, ['requesterId', 'issuerId']);
+        } else if (row.name === 'departments' || row.name === 'managers') {
+          if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage organization settings.');
+        } else if (row.name === 'backups') {
+          if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage backups.');
+        }
+      }
+
       const nextRevision = revision + 1;
       this.db.run('UPDATE inventory_state SET revision = ?, payload = ? WHERE id = 1', [nextRevision, JSON.stringify(next)]);
       this.db.run('INSERT INTO inventory_audit (revision, issuer_id, created_at, change_summary) VALUES (?, ?, ?, ?)', [
@@ -474,19 +480,23 @@ export class InventoryBackend {
   async importState(user: AdminUser, incoming: unknown): Promise<{ revision: number; state: InventoryState }> {
     if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may import inventory data.');
     if (!isRecord(incoming)) throw new Error('Import payload must be an object.');
-    const current = this.getState();
-    const next = { ...current.state, ...incoming, admins: current.state.admins } as InventoryState;
-    for (const row of STATE_ROWS) keyed(next[row.name], row.key, row.name);
-    for (const item of next.stockItems) {
-      if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) {
-        throw new Error('Imported stock quantities must be finite and non-negative.');
-      }
-    }
     await this.write(() => {
-      const revision = current.revision + 1;
-      this.db.run('UPDATE inventory_state SET revision = ?, payload = ? WHERE id = 1', [revision, JSON.stringify(next)]);
+      const row = this.queryOne('SELECT revision, payload FROM inventory_state WHERE id = 1');
+      if (!row) throw new Error('Inventory state has not been initialized.');
+      const revision = Number(row.revision);
+      const current = JSON.parse(String(row.payload)) as InventoryState;
+      current.admins = this.listUsers();
+      const next = { ...current, ...incoming, admins: current.admins } as InventoryState;
+      for (const stateRow of STATE_ROWS) keyed(next[stateRow.name], stateRow.key, stateRow.name);
+      for (const item of next.stockItems) {
+        if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) {
+          throw new Error('Imported stock quantities must be finite and non-negative.');
+        }
+      }
+      const nextRevision = revision + 1;
+      this.db.run('UPDATE inventory_state SET revision = ?, payload = ? WHERE id = 1', [nextRevision, JSON.stringify(next)]);
       this.db.run('INSERT INTO inventory_audit (revision, issuer_id, created_at, change_summary) VALUES (?, ?, ?, ?)', [
-        revision, user.IssuerID, new Date().toISOString(), 'admin import',
+        nextRevision, user.IssuerID, new Date().toISOString(), 'admin import',
       ]);
     });
     return this.getState();
