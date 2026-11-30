@@ -7,23 +7,13 @@ import type {
   Manager,
   MovementLogEntry,
   ReceivedDocument,
+  InventorySnapshot,
   StockAdjustmentRequest,
   StockItem,
 } from '../types';
 import { asArray } from '../utils/arrayUtils';
 
-export interface InventoryState {
-  stockItems: StockItem[];
-  movementLogs: MovementLogEntry[];
-  admins: AdminUser[];
-  departments: Department[];
-  managers: Manager[];
-  issuedDocs: IssuedDocument[];
-  receivedDocs: ReceivedDocument[];
-  adjustmentDocs: AdjustmentDocument[];
-  adjustmentRequests: StockAdjustmentRequest[];
-  backups: BackupSnapshot[];
-}
+export type InventoryState = InventorySnapshot;
 
 export interface VersionedInventoryState {
   revision: number;

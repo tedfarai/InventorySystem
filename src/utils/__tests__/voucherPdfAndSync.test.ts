@@ -5,7 +5,7 @@ import {
   generateVoucherPdfFile,
   openPdfInNewTab,
   printPdfFromUrl,
-} from '../voucherPdfGenerator';
+} from '../voucherPdfCore';
 import { registerBackgroundSync } from '../../db/backgroundSync';
 
 const originalWindow = globalThis.window;

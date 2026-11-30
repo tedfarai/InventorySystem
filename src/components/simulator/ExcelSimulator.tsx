@@ -46,6 +46,7 @@ import {
 } from '../../types';
 import { searchStockItems } from '../../utils/searchEngine';
 import { MasterStockSheetSkeleton } from '../common/SkeletonLoader';
+import { MovementQtyDisplay } from '../common/MovementQtyDisplay';
 import { LoginDialog } from './LoginDialog';
 import { NavigationDialog } from './NavigationDialog';
 import { ProcurementOperationsDialog, ProcurementTabType } from './ProcurementOperationsDialog';
@@ -2303,17 +2304,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                                 {log.ItemName}
                               </td>
                               <td className="p-2.5 border-r border-slate-200 dark:border-slate-800 text-right font-bold text-slate-900 dark:text-slate-100 font-mono">
-                                {isDelivery ? (
-                                  <span className="text-blue-600 dark:text-blue-400">+{log.Qty}</span>
-                                ) : isAdjustment ? (
-                                  log.Qty > 0 ? (
-                                    <span className="text-emerald-600 dark:text-emerald-400">+{log.Qty}</span>
-                                  ) : (
-                                    <span className="text-red-600 dark:text-red-400">{log.Qty}</span>
-                                  )
-                                ) : (
-                                  <span className="text-slate-800 dark:text-slate-200">-{log.Qty}</span>
-                                )}
+                                <MovementQtyDisplay movement={log} />
                               </td>
                               <td className="p-2.5 border-r border-slate-200 dark:border-slate-800 text-teal-700 dark:text-teal-400 font-bold font-sans">
                                 {isAdjustment ? (

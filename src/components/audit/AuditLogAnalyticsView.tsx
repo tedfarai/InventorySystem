@@ -37,6 +37,7 @@ import {
   MovementType,
 } from '../../types';
 import { AuditLogSkeleton } from '../common/SkeletonLoader';
+import { MovementQtyDisplay } from '../common/MovementQtyDisplay';
 import { StockMovementTrend } from './StockMovementTrend';
 
 interface AuditLogAnalyticsViewProps {
@@ -1283,17 +1284,7 @@ export const AuditLogAnalyticsView: React.FC<AuditLogAnalyticsViewProps> = ({
                           </div>
                         </td>
                         <td className="p-3 border-r border-slate-200 dark:border-slate-800 text-right font-bold font-mono">
-                          {isDelivery ? (
-                            <span className="text-blue-600 dark:text-blue-400">+{log.Qty}</span>
-                          ) : isAdjustment ? (
-                            log.Qty > 0 ? (
-                              <span className="text-emerald-600 dark:text-emerald-400">+{log.Qty}</span>
-                            ) : (
-                              <span className="text-rose-600 dark:text-rose-400">{log.Qty}</span>
-                            )
-                          ) : (
-                            <span className="text-slate-800 dark:text-slate-200">-{log.Qty}</span>
-                          )}
+                          <MovementQtyDisplay movement={log} />
                         </td>
                         <td className="p-3 border-r border-slate-200 dark:border-slate-800 font-sans">
                           {isAdjustment ? (

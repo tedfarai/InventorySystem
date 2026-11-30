@@ -20,6 +20,7 @@ import {
   StockAdjustmentRequest,
   BackupSnapshot,
   OfflineMutation,
+  FullProcurementPayload,
 } from '../types';
 import {
   DEFAULT_MASTER_STOCK,
@@ -107,21 +108,6 @@ export function getOfflineDB(): Promise<IDBPDatabase<ProcureSimDB>> {
   return dbPromise;
 }
 
-export interface FullProcurementPayload {
-  stockItems: StockItem[];
-  movementLogs: MovementLogEntry[];
-  admins: AdminUser[];
-  departments: Department[];
-  managers: Manager[];
-  issuedDocs: IssuedDocument[];
-  receivedDocs: ReceivedDocument[];
-  adjustmentDocs: AdjustmentDocument[];
-  adjustmentRequests: StockAdjustmentRequest[];
-  backups: BackupSnapshot[];
-  pendingMutations?: OfflineMutation[];
-  exportedAt?: string;
-  version?: string;
-}
 
 /**
  * Loads the full state from IndexedDB. If empty, seeds with default dataset.
