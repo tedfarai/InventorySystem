@@ -190,14 +190,16 @@ export class InventoryBackend {
 
     if (!this.queryOne('SELECT issuer_id FROM accounts LIMIT 1')) {
       const password = process.env.INITIAL_ADMIN_PASSWORD || '';
-      if (password.length >= PASSWORD_MIN_LENGTH) {
+      if (password.length >= PASSWORD_MIN_LENGTH && password.trim().length > 0) {
         const issuerId = (process.env.INITIAL_ADMIN_ID || 'ADM001').trim().toUpperCase();
         const issuerName = (process.env.INITIAL_ADMIN_NAME || 'Rachel Pickard').trim();
         const role = (process.env.INITIAL_ADMIN_ROLE || 'Procurement Manager').trim();
         const passwordHash = await this.hashPassword(password);
         this.insertAccount({ IssuerID: issuerId, IssuerName: issuerName, Role: role, Active: true }, passwordHash);
-      } else if (password.length > 0) {
-        throw new Error(`INITIAL_ADMIN_PASSWORD must be at least ${PASSWORD_MIN_LENGTH} characters.`);
+      } else if (password.trim().length > 0) {
+        console.warn(
+          `[InventoryBackend] Ignoring INITIAL_ADMIN_PASSWORD because it is shorter than ${PASSWORD_MIN_LENGTH} characters. Starting in first-time administrator setup mode.`
+        );
       } else {
         console.warn(
           '[InventoryBackend] No admin account exists yet and INITIAL_ADMIN_PASSWORD is not set. Starting in first-time administrator setup mode.'

@@ -53,6 +53,7 @@ import { ExecutiveDemandForecastingView } from './ExecutiveDemandForecastingView
 import { ExecutiveLinearForecastTab } from './ExecutiveLinearForecastTab';
 import { ExecutiveAiCategoryReorderView } from './ExecutiveAiCategoryReorderView';
 import { SupplierPriceCostPanel } from './SupplierPriceCostPanel';
+import { PredictiveReorderModule } from './PredictiveReorderModule';
 import {
   formatCurrency,
   formatDualCurrency,
@@ -80,6 +81,7 @@ interface ExecutiveDashboardViewProps {
 
 export interface DashboardWidgetConfig {
   financialCollation: boolean;
+  predictiveReorder: boolean;
   supplierCostAnalytics: boolean;
   dailyMovementTrends: boolean;
   categoryMovementFrequency: boolean;
@@ -96,6 +98,7 @@ export interface DashboardWidgetConfig {
 
 const DEFAULT_WIDGETS: DashboardWidgetConfig = {
   financialCollation: true,
+  predictiveReorder: true,
   supplierCostAnalytics: true,
   dailyMovementTrends: true,
   categoryMovementFrequency: true,
@@ -623,6 +626,17 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         </div>
       )}
 
+      {/* Widget: Predictive Reorder & Stockout Runway */}
+      {widgets.predictiveReorder && (
+        <PredictiveReorderModule
+          stockItems={safeStock}
+          movementLogs={safeLogs}
+          currencyMode={currencyMode}
+          onOpenQuickAction={handleQuickAction}
+          onSelectItemForReorder={onSelectItemForReorder}
+        />
+      )}
+
       {/* Widget: Daily Stock Movement Trends — Last 30 Days (Recharts) */}
       {widgets.dailyMovementTrends && (
         <DailyMovementTrendsChart
@@ -1085,6 +1099,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <div className="space-y-2">
               {[
                 { key: 'financialCollation', label: 'Zimbabwe Currency Collation & Status Strip', desc: 'USD vs ZWG rates, historical spend, and safety threshold shortcuts' },
+                { key: 'predictiveReorder', label: 'Predictive Reorder & Stockout Runway', desc: 'Estimates days until stockout from historical movement trends and lead time' },
                 { key: 'supplierCostAnalytics', label: 'Zimbabwe Supplier Price & Cost Intelligence', desc: 'Supplier procurement spend in USD/ZWG & per-item cost movements' },
                 { key: 'dailyMovementTrends', label: '30-Day Daily Stock Movement Trends', desc: 'Recharts daily volume & inbound/outbound trends with category toggles' },
                 { key: 'categoryMovementFrequency', label: '30-Day Category Movement Frequency & High-Demand SKUs', desc: 'Recharts movement frequency per category with high-demand item ranking' },

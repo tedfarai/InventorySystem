@@ -95,3 +95,20 @@ test('allows startup in setup mode without INITIAL_ADMIN_PASSWORD and locks boot
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('ignores short INITIAL_ADMIN_PASSWORD on boot and starts safely in setup mode without creating weak credentials', async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'inventory-short-env-test-'));
+  const databasePath = path.join(directory, 'inventory.sqlite');
+  process.env.INITIAL_ADMIN_PASSWORD = 'short';
+
+  try {
+    const backend = await InventoryBackend.open(databasePath);
+    assert.equal(backend.needsInitialSetup(), true);
+    assert.equal(backend.listUsers().length, 0);
+  } finally {
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
