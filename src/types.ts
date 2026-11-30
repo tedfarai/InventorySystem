@@ -302,6 +302,25 @@ export interface StockAdjustmentRequest {
   timedAccessWindow?: TimedAccessWindow;
 }
 
+export interface InventorySnapshot {
+  stockItems: StockItem[];
+  movementLogs: MovementLogEntry[];
+  admins: AdminUser[];
+  departments: Department[];
+  managers: Manager[];
+  issuedDocs: IssuedDocument[];
+  receivedDocs: ReceivedDocument[];
+  adjustmentDocs: AdjustmentDocument[];
+  adjustmentRequests: StockAdjustmentRequest[];
+  backups: BackupSnapshot[];
+}
+
+export interface FullProcurementPayload extends InventorySnapshot {
+  pendingMutations?: OfflineMutation[];
+  exportedAt?: string;
+  version?: string;
+}
+
 export type PlatformType = 'Windows' | 'macOS' | 'Linux' | 'ChromeOS' | 'Android' | 'iOS' | 'Web';
 
 export interface UserPresence {
