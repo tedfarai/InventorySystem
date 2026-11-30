@@ -5,26 +5,10 @@ import {
   Copy,
   X,
   Database,
-  Terminal,
-  Cpu,
-  Layers,
-  ShieldCheck,
-  CheckCircle2,
-  FolderOpen,
-  Download,
-  RotateCcw,
-  Sparkles,
-  HelpCircle,
-  Activity,
-  HardDrive,
-  FileCode,
   Zap,
-  Lock,
-  ChevronDown,
   Monitor,
   Apple,
-  Sliders,
-  ExternalLink
+  Sliders
 } from 'lucide-react';
 import { AppTab } from '../Navbar';
 

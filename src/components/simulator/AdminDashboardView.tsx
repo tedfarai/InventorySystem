@@ -1,32 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import {
-  ShieldAlert,
   CheckCircle2,
   Clock,
-  XCircle,
-  Zap,
   SlidersHorizontal,
   Search,
-  Filter,
-  Users,
-  Eye,
-  Check,
-  Send,
-  AlertTriangle,
-  RotateCcw,
-  TrendingDown,
-  TrendingUp,
-  FileSpreadsheet,
-  Package,
-  Layers,
   Crown,
-  FileCheck,
   ShieldCheck,
-  Info,
 } from 'lucide-react';
 import {
   StockAdjustmentRequest,
-  StockAdjustmentRequestItem,
   TimedAccessWindow,
   AdminUser,
 } from '../../types';

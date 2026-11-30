@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import { Suspense, lazy, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 const ExcelSimulator = lazy(() => import('./components/simulator/ExcelSimulator').then((module) => ({ default: module.ExcelSimulator })));
@@ -11,7 +11,7 @@ const ExportCenter = lazy(() => import('./components/export/ExportCenter').then(
 const StyleGuide = lazy(() => import('./components/styleguide/StyleGuide').then((module) => ({ default: module.StyleGuide })));
 const DocumentViewerModal = lazy(() => import('./components/simulator/DocumentViewerModal').then((module) => ({ default: module.DocumentViewerModal })));
 import type { DisplayableDocument } from './components/simulator/DocumentViewerModal';
-import { MovementLogEntry, IssuedDocument, ReceivedDocument, AdjustmentDocument, AdminUser } from './types';
+import { MovementLogEntry, IssuedDocument, ReceivedDocument, AdjustmentDocument, StockItem } from './types';
 import { useSqliteProcurement } from './hooks/useSqliteProcurement';
 import { Database, Loader2, Sparkles, RefreshCw, X } from 'lucide-react';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -38,6 +38,7 @@ import {
   saveBackupReminderSettings,
   evaluateBackupReminderStatus,
 } from './utils/backupReminders';
+import { asArray } from './utils/arrayUtils';
 
 export type AppTab = 'simulator' | 'audit' | 'electron' | 'vba' | 'guide' | 'export' | 'styleguide' | 'dashboard';
 
@@ -246,13 +247,9 @@ function AppContent() {
     currentUser,
     setCurrentUser,
     needsInitialSetup,
-    activePresences,
-    liveCollabEvents,
     syncStatus,
-    pendingMutations,
     pendingMutationsCount,
     drainPendingMutations,
-    broadcastCollabEvent,
     handleResetData,
     handleCreateBackup,
     handleRestoreBackup,
@@ -299,7 +296,7 @@ function AppContent() {
   }, [refreshAllFromSqlite, setCurrentUser, showToast]);
 
   // Low stock counter for indicators
-  const safeStockItems = Array.isArray(stockItems) ? stockItems : [];
+  const safeStockItems = asArray<StockItem>(stockItems);
   const lowStockCount = safeStockItems.filter(
     (item) => item && (Number(item.Qty) || 0) <= (Number(item.ReorderLevel) || 10)
   ).length;
