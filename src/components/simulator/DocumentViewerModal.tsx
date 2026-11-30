@@ -437,7 +437,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                       setLogoSrc(dataUrl);
                     }
                   }}
-                  alt="Paramount PEX Green (2).png Official Logo"
+                  alt="Paramount Exports official logo"
                   className="h-16 w-auto object-contain block select-none"
                   referrerPolicy="no-referrer"
                   crossOrigin="anonymous"

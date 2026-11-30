@@ -154,7 +154,7 @@ This document provides the complete, authoritative UI/UX Design System Specifica
 ---
 
 ### 1. OFFICIAL BRAND IDENTITY & LOGO SPECIFICATION
-- **Official Asset**: \`PEX Green (2).png\` (Paramount Brand Badge)
+- **Official Asset**: \`PEX Logo.png\` (Paramount Brand Logo)
 - **Dimensions on PDF Vouchers**: 16mm (width) × 28mm (height) attached as-is at top-left corner
 - **Visual Composition**:
   - Dark Graphite background card (\`#24282D\`)
@@ -411,7 +411,7 @@ export function generateStyleGuideHtml(): string {
 
     <div class="section-title">1. Official Paramount Brand Identity & Colors</div>
     <p style="font-size: 13px; color: #475569;">
-      The official brand asset (<code>PEX Green (2).png</code>) is positioned in the top-left header zone of all generated PDF vouchers (16mm × 28mm).
+      The official brand asset (<code>PEX Logo.png</code>) is positioned in the top-left header zone of all generated PDF vouchers (16mm × 28mm).
       Primary Brand Accent: <strong>#C6D92C</strong> (Lime Green / <code>RGB(198, 217, 44)</code>).
     </p>
 
@@ -549,7 +549,7 @@ export function generateStyleGuideJson(): string {
         hex: '#C6D92C',
         rgb: 'RGB(198, 217, 44)',
         vbaLongHex: '&H2CD9C6',
-        asset: 'PEX Green (2).png',
+        asset: 'PEX Logo.png',
       },
       tokens: STYLE_GUIDE_TOKENS,
       typography: {
@@ -611,7 +611,7 @@ export function generateStyleGuidePdf(): jsPDF {
   pdf.setFontSize(8);
   pdf.setFont('helvetica', 'normal');
   pdf.setTextColor(100, 116, 139);
-  pdf.text(`Generated: ${new Date().toISOString().replace('T', ' ').substring(0, 19)} | PEX Green (2).png (#C6D92C)`, 32, 33);
+  pdf.text(`Generated: ${new Date().toISOString().replace('T', ' ').substring(0, 19)} | PEX Logo.png (#C6D92C)`, 32, 33);
 
   // Section 1: Color Tokens Table
   pdf.setFontSize(10.5);

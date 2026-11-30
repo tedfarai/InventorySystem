@@ -194,7 +194,7 @@ export const IssuedDocumentsArchiveModal: React.FC<IssuedDocumentsArchiveModalPr
           <div className="flex items-center space-x-2">
             <FolderCheck className="w-4 h-4 text-emerald-500" />
             <span>
-              All Issued Documents automatically include the official Paramount logo (PEX Green) and print-optimized stationery formatting.
+              All Issued Documents automatically include the official Paramount logo and print-optimized stationery formatting.
             </span>
           </div>
           <button

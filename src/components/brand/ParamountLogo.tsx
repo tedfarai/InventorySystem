@@ -55,7 +55,7 @@ export const ParamountLogo: React.FC<ParamountLogoProps> = ({
       >
         <img
           src={getPexGreenLogoDataUrl()}
-          alt="Paramount PEX Green Logo"
+          alt="Paramount Exports logo"
           className="h-8 w-auto object-contain rounded"
         />
         <div className="flex flex-col">
@@ -70,7 +70,7 @@ export const ParamountLogo: React.FC<ParamountLogoProps> = ({
     );
   }
 
-  // Default: full-vertical official PEX Green (2).png logo
+  // Default: full-vertical official Paramount logo
   return (
     <div
       className={`relative inline-flex items-center justify-center p-0.5 rounded overflow-hidden select-none ${
@@ -80,7 +80,7 @@ export const ParamountLogo: React.FC<ParamountLogoProps> = ({
     >
       <img
         src={getPexGreenLogoDataUrl()}
-        alt="Paramount PEX Green Logo"
+        alt="Paramount Exports logo"
         className="w-full h-full object-contain block select-none"
         draggable={false}
       />

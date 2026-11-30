@@ -11,14 +11,13 @@ export default defineConfig(() => ({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: [
-        'favicon.svg',
         'pwa-192x192.png',
         'pwa-512x512.png',
         'maskable-icon.png',
         'browserconfig.xml',
         'sw-custom.js',
-        'assets/pex-green-logo.png',
-        'assets/pex-green-logo.svg',
+        'PEX Logo.png',
+        'assets/PEX Logo.png',
       ],
       manifest: {
         name: 'Paramount Exports — Stationery & Cleaning Inventory',

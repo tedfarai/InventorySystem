@@ -320,7 +320,7 @@ export const StyleGuide: React.FC<StyleGuideProps> = ({ theme, onToggleTheme }) 
               <ParamountLogo size="md" variant="full-vertical" bgDark={true} />
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-              Official PEX Green (2) badge attached as-is to the top-left corner of PDF vouchers, featuring the lime-green walking person and vertical lowercase <code className="font-mono text-teal-600 dark:text-teal-400">paramount</code> brandmark.
+              The official PEX Logo is attached as-is to the top-left corner of PDF vouchers.
             </p>
           </div>
 

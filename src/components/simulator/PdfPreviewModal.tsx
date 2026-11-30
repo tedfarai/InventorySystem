@@ -69,7 +69,7 @@ export const PdfPreviewModal: React.FC<PdfPreviewModalProps> = ({
     pdf.setLineWidth(0.5);
     pdf.rect(12, 12, 186, 32);
 
-    // Official Organization Logo: PEX Green (2).png placed on top-left corner
+    // Official Paramount logo placed at the top-left corner
     try {
       const logoData = getPexGreenLogoDataUrl();
       if (logoData && logoData.startsWith('data:image/png')) {

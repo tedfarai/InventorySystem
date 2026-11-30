@@ -264,7 +264,7 @@ export function generateSetupGuideHTML(): string {
     <ul>
       <li>Automated Requisition Issue Slip saving to <code>Issued_Items\\</code> in the active workbook directory.</li>
       <li>Automated Goods Received Notes (GRN) saving to <code>Goods_Received_Vouchers\\</code> in the active workbook directory.</li>
-      <li>Official organization brand badge (<code>PEX Green (2).png</code>) attached to top-left corner of all generated vouchers.</li>
+      <li>Official organization brand logo (<code>PEX Logo.png</code>) attached to top-left corner of all generated vouchers.</li>
     </ul>
 
     <h2>6. Locking & Saving Workbook (.xlsm)</h2>

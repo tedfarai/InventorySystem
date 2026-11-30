@@ -42,7 +42,7 @@ export function buildVoucherPdf(docObj: DisplayableDocument): jsPDF {
     pdf.setLineWidth(0.5);
     pdf.rect(12, 12, 186, 32);
 
-    // Official Organization Logo: PEX Green (2).png attached as-is at top-left corner
+    // Official Paramount logo attached as-is at the top-left corner
     const logoData = getPexGreenLogoDataUrl();
     try {
       pdf.addImage(logoData, 'PNG', 14.5, 14, 16, 28);
