@@ -748,6 +748,7 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
       {standaloneReceivedDoc && (
         <ReceivedPdfPreviewModal
           doc={standaloneReceivedDoc}
+          currentUser={currentUser}
           onClose={() => setStandaloneReceivedDoc(null)}
         />
       )}

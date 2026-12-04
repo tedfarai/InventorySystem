@@ -1,23 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import {
   FileText,
-  Download,
-  Printer,
   PackagePlus,
-  FolderCheck,
-  CheckCircle2,
   SlidersHorizontal,
-  FileDown,
-  ExternalLink,
-  Eye,
-  Loader2,
-  AlertCircle,
 } from 'lucide-react';
-import { IssuedDocument, ReceivedDocument, AdjustmentDocument } from '../../types';
+import { AdminUser, IssuedDocument, ReceivedDocument, AdjustmentDocument } from '../../types';
 import { getPexGreenLogoDataUrl, PEX_GREEN_LOGO_PUBLIC_PATH } from '../brand/brandLogoData';
-import { DraggableResizableModal } from '../common/DraggableResizableModal';
 import { generateVoucherPdfFile, openPdfInNewTab, printPdfFromUrl } from '../../utils/voucherPdfGenerator';
 import type { VoucherPdfFile } from '../../utils/voucherPdfGenerator';
+import {
+  DEFAULT_PDF_PREVIEW_ZOOM,
+  getViewerFolderDisplay,
+  isSuperiorAdminUser,
+} from '../../utils/pdfViewerHelpers';
+import { AuthenticPdfViewerShell } from './AuthenticPdfViewerShell';
+import { AuthenticPdfLivePreview } from './AuthenticPdfLivePreview';
+import { ScaledA4DocumentFrame } from './ScaledA4DocumentFrame';
 
 export type DisplayableDocument =
   | { type: 'ISSUE'; data: IssuedDocument }
@@ -27,6 +25,7 @@ export type DisplayableDocument =
 interface DocumentViewerModalProps {
   document: DisplayableDocument;
   pdfFile?: VoucherPdfFile;
+  currentUser?: AdminUser | null;
   onClose: () => void;
   zIndex?: string;
 }
@@ -34,9 +33,11 @@ interface DocumentViewerModalProps {
 export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
   document: docObj,
   pdfFile: preGeneratedPdfFile,
+  currentUser = null,
   onClose,
   zIndex = 'z-50',
 }) => {
+  const isSuperiorAdmin = isSuperiorAdminUser(currentUser);
   const isDelivery = docObj.type === 'DELIVERY';
   const isAdjustment = docObj.type === 'ADJUSTMENT';
   const isIssue = docObj.type === 'ISSUE';
@@ -52,11 +53,14 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     (String(issueDoc?.slipNumber || '').toUpperCase().startsWith('SIV-') ||
       Boolean(issueDoc?.voucherTitle));
   const isIssueManager = isIssue && String(issueDoc?.deptID || '').startsWith('MGR-');
+
   const [hasAutoSaved, setHasAutoSaved] = useState(false);
   const [autoSaveToast, setAutoSaveToast] = useState<string | null>(null);
   const [logoSrc, setLogoSrc] = useState<string>(PEX_GREEN_LOGO_PUBLIC_PATH);
   const [activeTab, setActiveTab] = useState<'visual' | 'livePdf'>('livePdf');
   const [isPrintFriendly, setIsPrintFriendly] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState<number>(DEFAULT_PDF_PREVIEW_ZOOM);
+  const [pageCount, setPageCount] = useState<number>(1);
   const [generatedPdfFile, setGeneratedPdfFile] = useState<VoucherPdfFile | null>(preGeneratedPdfFile || null);
   const [pdfGenerationError, setPdfGenerationError] = useState<string | null>(null);
   const [isPdfGenerating, setIsPdfGenerating] = useState(!preGeneratedPdfFile);
@@ -67,13 +71,13 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     let generatedByModal: VoucherPdfFile | null = null;
     setPdfGenerationError(null);
 
-    if (preGeneratedPdfFile) {
+    if (preGeneratedPdfFile?.bytes && preGeneratedPdfFile.bytes.byteLength > 0) {
       setGeneratedPdfFile(preGeneratedPdfFile);
       setIsPdfGenerating(false);
     } else {
       setGeneratedPdfFile(null);
       setIsPdfGenerating(true);
-      generateVoucherPdfFile(docObj)
+      generateVoucherPdfFile(docObj, { includeDirectoryLocations: isSuperiorAdmin })
         .then((file) => {
           if (cancelled) {
             URL.revokeObjectURL(file.url);
@@ -98,7 +102,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
       cancelled = true;
       if (generatedByModal?.url) URL.revokeObjectURL(generatedByModal.url);
     };
-  }, [docObj, preGeneratedPdfFile]);
+  }, [docObj, preGeneratedPdfFile, isSuperiorAdmin]);
 
   const handleDownloadPdf = () => {
     if (!generatedPdfFile) {
@@ -111,7 +115,11 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     downloadLink.click();
 
     setHasAutoSaved(true);
-    setAutoSaveToast(`PDF Auto-Saved to Designated Directory: ${docObj.data.fullSavedPath}`);
+    setAutoSaveToast(
+      isSuperiorAdmin && docObj.data.fullSavedPath
+        ? `PDF Auto-Saved to Designated Directory: ${docObj.data.fullSavedPath}`
+        : `PDF Downloaded: ${generatedPdfFile.fileName}`
+    );
     setTimeout(() => {
       setAutoSaveToast(null);
     }, 6000);
@@ -141,9 +149,6 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     }
   };
 
-  const handleNativeSaveAsPdf = handlePrintPdf;
-  const handlePrintNow = handlePrintPdf;
-
   const handleTogglePrintFriendly = () => {
     setIsPrintFriendly((prev) => {
       const next = !prev;
@@ -167,271 +172,101 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     }
   };
 
+  const accentTone: 'emerald' | 'blue' | 'amber' = isDelivery
+    ? 'blue'
+    : isAdjustment
+    ? 'amber'
+    : 'emerald';
+
+  const voucherRef = isDelivery
+    ? (docObj.data as ReceivedDocument).voucherNumber
+    : isAdjustment
+    ? (docObj.data as AdjustmentDocument).voucherNumber
+    : (docObj.data as IssuedDocument).slipNumber;
+
+  const itemCount = Array.isArray(docObj.data?.items) ? docObj.data.items.length : 0;
+
+  const windowTitle = isDelivery
+    ? isBrv
+      ? 'Bulk Receive Voucher (BRV) — Authentic PDF Viewer'
+      : 'Goods / Items Received Voucher (GRN) — Authentic PDF Viewer'
+    : isAdjustment
+    ? 'Stock Adjustment & Physical Count Voucher — Authentic PDF Viewer'
+    : isSiv
+    ? 'Stock Issue Voucher (SIV) — Authentic PDF Viewer'
+    : 'Stationery & Cleaning Item Issue Slip — Authentic PDF Viewer';
+
+  const folderInfo = getViewerFolderDisplay(
+    docObj.type,
+    docObj.data.folderPath,
+    docObj.data.fullSavedPath,
+    isSuperiorAdmin
+  );
+
   const digitalSignatureStamp = `${docObj.data.timestamp}-${docObj.data.issuerID}`;
 
   return (
-    <DraggableResizableModal
-      onClose={onClose}
+    <AuthenticPdfViewerShell
       modalId="document-viewer-modal"
+      onClose={onClose}
       zIndex={zIndex}
-      backdropClassName="printable-document-modal"
-      className={`bg-slate-100 dark:bg-slate-900 rounded-xl shadow-2xl border-2 ${
-        isDelivery
-          ? 'border-blue-600/80'
-          : isAdjustment
-          ? 'border-amber-600/80'
-          : 'border-emerald-600/80'
-      } w-full max-w-4xl overflow-hidden printable-document my-auto flex flex-col`}
+      accentTone={accentTone}
+      folderInfo={folderInfo}
+      windowTitle={windowTitle}
+      headerIcon={
+        isDelivery ? (
+          <PackagePlus className="w-4 h-4 text-blue-400 shrink-0" />
+        ) : isAdjustment ? (
+          <SlidersHorizontal className="w-4 h-4 text-amber-400 shrink-0" />
+        ) : (
+          <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+        )
+      }
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      isPrintFriendly={isPrintFriendly}
+      onTogglePrintFriendly={handleTogglePrintFriendly}
+      onSaveAsPdf={handlePrintPdf}
+      onPrint={handlePrintPdf}
+      onOpenNewTab={handleOpenPdfNewTab}
+      onDownloadPdf={handleDownloadPdf}
+      hasAutoSaved={hasAutoSaved}
+      downloadLabel={isSuperiorAdmin ? 'Auto-Save PDF' : 'Download PDF'}
+      savedDownloadLabel={isSuperiorAdmin ? '✓ PDF Auto-Saved' : '✓ Downloaded'}
+      zoomPercent={zoomPercent}
+      onZoomChange={setZoomPercent}
+      pageCount={pageCount}
+      itemCount={itemCount}
+      voucherRef={voucherRef}
+      isSuperiorAdmin={isSuperiorAdmin}
+      fullSavedPath={docObj.data.fullSavedPath}
+      folderPath={docObj.data.folderPath}
+      autoSaveToast={autoSaveToast}
+      errorMessage={pdfGenerationError && pdfBlobUrl ? pdfGenerationError : null}
     >
-      {/* Header Bar */}
-      <div
-        data-drag-handle="true"
-        className="bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between border-b border-slate-700 no-print cursor-grab active:cursor-grabbing select-none shrink-0"
-      >
-        <div className="flex items-center space-x-2 min-w-0 pr-24">
-          {isDelivery ? (
-            <PackagePlus className="w-5 h-5 text-blue-400 shrink-0" />
-          ) : isAdjustment ? (
-            <SlidersHorizontal className="w-5 h-5 text-amber-400 shrink-0" />
-          ) : (
-            <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
-          )}
-          <span className="font-mono text-xs font-bold text-slate-100 truncate">
-            {isDelivery
-              ? isBrv
-                ? 'Bulk Receive Voucher (BRV) — Authentic PDF Viewer'
-                : 'Goods / Items Received Voucher (GRN) — Authentic PDF Viewer'
-              : isAdjustment
-              ? 'Stock Adjustment & Physical Count Voucher — Authentic PDF Viewer'
-              : isSiv
-              ? 'Stock Issue Voucher (SIV) — Authentic PDF Viewer'
-              : 'Stationery & Cleaning Item Issue Slip — Authentic PDF Viewer'}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="text-slate-400 hover:text-white text-xs font-bold px-2 py-0.5 rounded hover:bg-slate-800 cursor-pointer shrink-0"
-          title="Close PDF Preview"
-          aria-label="Close PDF Preview"
-        >
-          ✕
-        </button>
-      </div>
-
-      {/* Dedicated Printing & Preview Command Bar */}
-      <div className="bg-slate-800/95 text-white px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 no-print shrink-0">
-        <div className="flex bg-slate-900 p-0.5 rounded-lg border border-slate-700 text-xs">
-          <button
-            type="button"
-            onClick={() => setActiveTab('livePdf')}
-            className={`px-3 py-1 rounded-md font-semibold transition cursor-pointer ${
-              activeTab === 'livePdf'
-                ? isDelivery
-                  ? 'bg-blue-600 text-white shadow'
-                  : isAdjustment
-                  ? 'bg-amber-600 text-slate-950 font-bold shadow'
-                  : 'bg-emerald-600 text-white shadow'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Live PDF Preview
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('visual')}
-            className={`px-3 py-1 rounded-md font-semibold transition cursor-pointer ${
-              activeTab === 'visual'
-                ? isDelivery
-                  ? 'bg-blue-600 text-white shadow'
-                  : isAdjustment
-                  ? 'bg-amber-600 text-slate-950 font-bold shadow'
-                  : 'bg-emerald-600 text-white shadow'
-                : 'text-slate-300 hover:text-white'
-            }`}
-          >
-            Document Voucher View
-          </button>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={handleTogglePrintFriendly}
-            className={`px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1.5 border transition cursor-pointer ${
-              isPrintFriendly && activeTab === 'visual'
-                ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
-                : 'bg-slate-900 text-slate-200 hover:text-white border-slate-600'
-            }`}
-            title="Switch to high-contrast Print-Friendly voucher view"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Print-Friendly</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleNativeSaveAsPdf}
-            className="px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1.5 bg-teal-600 hover:bg-teal-500 text-white shadow transition cursor-pointer"
-            title="Open browser Print / Save as PDF dialog"
-          >
-            <FileDown className="w-3.5 h-3.5" />
-            <span>Save as PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handlePrintNow}
-            className="px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 shadow transition cursor-pointer"
-            title="Print voucher document"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleOpenPdfNewTab}
-            className="px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white shadow transition cursor-pointer"
-            title="Open PDF in new browser tab"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-            <span>Open in Tab</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            className={`px-2.5 py-1 text-xs font-bold rounded flex items-center gap-1.5 ${
-              isDelivery
-                ? 'bg-blue-600 hover:bg-blue-500'
-                : isAdjustment
-                ? 'bg-amber-500 hover:bg-amber-400 text-slate-950'
-                : 'bg-emerald-600 hover:bg-emerald-500'
-            } text-white shadow transition cursor-pointer`}
-            title="Download authentic PDF file"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download PDF</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Modal Body */}
-      <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
-          {pdfGenerationError && pdfBlobUrl && (
-            <div role="alert" className="bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 px-3 py-2 rounded-lg text-xs">
-              {pdfGenerationError}
-            </div>
-          )}
-          {/* Toast / Auto-Save Alert Banner */}
-          {autoSaveToast && (
-            <div className="bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between text-xs font-mono animate-in fade-in slide-in-from-top-2 no-print">
-              <div className="flex items-center space-x-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-200" />
-                <span>{autoSaveToast}</span>
-              </div>
-              <span className="text-[10px] bg-emerald-700 px-2 py-0.5 rounded font-bold">100% COMPLETE</span>
-            </div>
-          )}
-
-          {/* File Storage Banner */}
-          <div
-            className={`p-3.5 rounded-xl border no-print ${
-              isDelivery
-                ? 'bg-blue-500/10 border-blue-500/30 text-blue-300'
-                : isAdjustment
-                ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-            } flex items-start space-x-3 text-xs`}
-          >
-            <FolderCheck
-              className={`w-5 h-5 shrink-0 mt-0.5 ${
-                isDelivery ? 'text-blue-400' : isAdjustment ? 'text-amber-400' : 'text-emerald-400'
-              }`}
-            />
-            <div className="space-y-1">
-              <div className="font-bold text-slate-900 dark:text-slate-100">
-                Master Directory File Location:
-              </div>
-              <code className="font-mono font-bold text-slate-800 dark:text-slate-200 bg-slate-900 px-2 py-1 rounded block break-all text-[11px] border border-slate-700">
-                {docObj.data.fullSavedPath}
-              </code>
-              <div className="text-[10px] text-slate-400">
-                Subfolder Location:{' '}
-                <strong
-                  className={
-                    isDelivery
-                      ? 'text-blue-400'
-                      : isAdjustment
-                      ? 'text-amber-400'
-                      : 'text-emerald-400'
-                  }
-                >
-                  {docObj.data.folderPath}
-                </strong>
-              </div>
-            </div>
-          </div>
-
-        {/* TAB 1: Live Generated PDF Viewer */}
-        {activeTab === 'livePdf' && (
-          <div className="bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-xl overflow-hidden shadow-inner flex flex-col items-center justify-center min-h-[500px]">
-            {isPdfGenerating ? (
-              <div className="p-12 text-center space-y-3">
-                <Loader2 className={`w-8 h-8 ${isDelivery ? 'text-blue-500' : isAdjustment ? 'text-amber-500' : 'text-emerald-500'} animate-spin mx-auto`} />
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  Compiling Authentic PDF Document...
-                </p>
-                <p className="text-xs text-slate-500">
-                  Attaching official organization branding, itemized tables, and digital verification signatures.
-                </p>
-              </div>
-            ) : pdfBlobUrl ? (
-              <iframe
-                src={`${pdfBlobUrl}#toolbar=1&navpanes=0`}
-                className="w-full h-[580px] border-0 rounded-xl bg-white"
-                title={`PDF Voucher Preview - ${isDelivery ? (docObj.data as ReceivedDocument).voucherNumber : isAdjustment ? (docObj.data as AdjustmentDocument).voucherNumber : (docObj.data as IssuedDocument).slipNumber}`}
-              />
-            ) : (
-              <div className="p-8 text-center space-y-3">
-                <AlertCircle className="w-8 h-8 text-amber-500 mx-auto" />
-                <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
-                  PDF preview could not be generated
-                </p>
-                {pdfGenerationError && (
-                  <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
-                    {pdfGenerationError}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={!generatedPdfFile}
-                  className={`px-4 py-2 ${isDelivery ? 'bg-blue-600' : isAdjustment ? 'bg-amber-600' : 'bg-emerald-600'} text-white rounded-lg text-xs font-bold`}
-                >
-                  Download PDF File
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 2: Document Canvas Preview (Formatted for Print & Screen) */}
-        {activeTab === 'visual' && (
-          <div
-            className={`stationery-sheet bg-white text-slate-900 p-6 rounded-lg shadow-inner border-2 border-slate-900 space-y-4 font-sans ${
-              isPrintFriendly ? 'ring-4 ring-amber-400/60 print:ring-0' : ''
-            }`}
-          >
+      {activeTab === 'livePdf' ? (
+        <AuthenticPdfLivePreview
+          pdfBytes={generatedPdfFile?.bytes || null}
+          pdfBlobUrl={pdfBlobUrl}
+          zoomPercent={zoomPercent}
+          title={`PDF Voucher Preview - ${voucherRef}`}
+          accentTone={accentTone}
+          isGenerating={isPdfGenerating}
+          generationError={pdfGenerationError}
+          onPageCountChange={setPageCount}
+          onSwitchToVisual={() => setActiveTab('visual')}
+          onDownloadPdf={handleDownloadPdf}
+        />
+      ) : (
+        <ScaledA4DocumentFrame zoomPercent={zoomPercent} isPrintFriendly={isPrintFriendly}>
+          {/* Top Document Header + Metadata + Line Items */}
+          <div className="space-y-4">
             {/* Header Box with Official Paramount Logo in Top-Left */}
             <div className="border-2 border-slate-900 flex items-stretch overflow-hidden">
               <div className="logo-container bg-[#22252A] p-2 flex items-center justify-center border-r-2 border-slate-900 shrink-0 min-w-[64px]">
                 <img
                   src={logoSrc}
                   onError={() => {
-                    // Fallback to high-res Base64 canvas data URL if public file path fails
                     const dataUrl = getPexGreenLogoDataUrl();
                     if (logoSrc !== dataUrl) {
                       setLogoSrc(dataUrl);
@@ -448,19 +283,19 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                 <h2 className="text-sm sm:text-base font-black tracking-tight text-slate-900 uppercase">
                   {isDelivery
                     ? isBrv
-                      ? (delDoc?.voucherTitle || 'Bulk Receive Voucher (BRV)')
+                      ? delDoc?.voucherTitle || 'Bulk Receive Voucher (BRV)'
                       : 'Goods / Items Received Voucher (GRN)'
                     : isAdjustment
                     ? 'Stock Adjustment & Count Discrepancy Voucher'
                     : isSiv
-                    ? (issueDoc?.voucherTitle || 'Stock Issue Voucher (SIV)')
+                    ? issueDoc?.voucherTitle || 'Stock Issue Voucher (SIV)'
                     : 'Stationery & Cleaning Requisition Issue Form'}
                 </h2>
                 <span className="text-[10px] font-mono text-slate-700 font-bold">
-                  PARAMOUNT PROCUREMENT & INVENTORY CONTROL
+                  PARAMOUNT PROCUREMENT &amp; INVENTORY CONTROL
                 </span>
                 <span className="text-[9px] text-slate-500 font-mono mt-0.5">
-                  Voucher: {isDelivery ? (docObj.data as ReceivedDocument).voucherNumber : isAdjustment ? (docObj.data as AdjustmentDocument).voucherNumber : (docObj.data as IssuedDocument).slipNumber} | Issued: {docObj.data.timestamp}
+                  Voucher: {voucherRef} | Issued: {docObj.data.timestamp}
                 </span>
               </div>
             </div>
@@ -470,7 +305,9 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
               {isDelivery ? (
                 <>
                   <div className="p-2 flex">
-                    <span className="font-bold w-48 text-slate-900">{isBrv ? 'Voucher BRV Ref:' : 'Voucher GRN Ref:'}</span>
+                    <span className="font-bold w-48 text-slate-900">
+                      {isBrv ? 'Voucher BRV Ref:' : 'Voucher GRN Ref:'}
+                    </span>
                     <span className="font-mono font-bold text-blue-700">
                       {(docObj.data as ReceivedDocument).voucherNumber}
                     </span>
@@ -480,7 +317,9 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                       <span className="font-bold w-48 text-slate-900">Target Department:</span>
                       <span className="font-bold text-slate-900">
                         {(docObj.data as ReceivedDocument).deptID || 'DEPT'} - {(docObj.data as ReceivedDocument).deptName}
-                        {(docObj.data as ReceivedDocument).deptHeadName ? ` (${(docObj.data as ReceivedDocument).deptHeadName})` : ''}
+                        {(docObj.data as ReceivedDocument).deptHeadName
+                          ? ` (${(docObj.data as ReceivedDocument).deptHeadName})`
+                          : ''}
                       </span>
                     </div>
                   )}
@@ -551,7 +390,8 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                       {isIssueManager ? 'Requesting Entity:' : 'Department ID & Name:'}
                     </span>
                     <span className="font-bold text-slate-900">
-                      {(docObj.data as IssuedDocument).deptID || 'DEP'} - {(docObj.data as IssuedDocument).deptName || 'Department'}
+                      {(docObj.data as IssuedDocument).deptID || 'DEP'} -{' '}
+                      {(docObj.data as IssuedDocument).deptName || 'Department'}
                     </span>
                   </div>
                   <div className="p-2 flex">
@@ -559,7 +399,8 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                       {isIssueManager ? 'Authorized Manager:' : 'Department Head:'}
                     </span>
                     <span className="text-slate-900 font-medium">
-                      {(docObj.data as IssuedDocument).deptHeadName || 'Manager'} ({(docObj.data as IssuedDocument).deptHeadEmail || 'stores@paramount.co.zw'})
+                      {(docObj.data as IssuedDocument).deptHeadName || 'Manager'} (
+                      {(docObj.data as IssuedDocument).deptHeadEmail || 'stores@paramount.co.zw'})
                     </span>
                   </div>
                   <div className="p-2 flex">
@@ -596,50 +437,53 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-300">
-                  {isAdjustment ? (
-                    (Array.isArray((docObj.data as AdjustmentDocument).items) ? (docObj.data as AdjustmentDocument).items : []).map((item) => (
-                      <tr key={item?.ItemID || Math.random()}>
-                        <td className="p-2 font-mono font-bold text-slate-900 border-r border-slate-300">
-                          {item?.ItemID}
-                        </td>
-                        <td className="p-2 font-medium border-r border-slate-300">{item?.ItemName}</td>
-                        <td className="p-2 text-right font-mono border-r border-slate-300">
-                          {item?.SystemQty} {item?.Unit}
-                        </td>
-                        <td className="p-2 text-right font-mono font-bold border-r border-slate-300">
-                          {item?.PhysicalQty} {item?.Unit}
-                        </td>
-                        <td className="p-2 text-right font-mono font-extrabold">
-                          {(item?.VarianceQty || 0) > 0 ? (
-                            <span className="text-emerald-700">+{item.VarianceQty} {item.Unit}</span>
-                          ) : (item?.VarianceQty || 0) < 0 ? (
-                            <span className="text-red-700">{item.VarianceQty} {item.Unit}</span>
-                          ) : (
-                            <span className="text-slate-700">0 {item?.Unit}</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
-                  ) : (
-                    (Array.isArray(docObj.data?.items) ? docObj.data.items : []).map((item) => (
-                      <tr key={item?.ItemID || Math.random()}>
-                        <td className="p-2 font-mono font-bold text-slate-900 border-r border-slate-300">
-                          {item?.ItemID}
-                        </td>
-                        <td className="p-2 font-medium border-r border-slate-300">{item?.ItemName}</td>
-                        <td className="p-2 text-slate-700 border-r border-slate-300">{item?.Category}</td>
-                        <td className="p-2 text-right font-mono font-extrabold text-slate-900">
-                          {isDelivery ? `+${item?.Qty || 0}` : (item?.Qty || 0)}
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                  {isAdjustment
+                    ? (Array.isArray((docObj.data as AdjustmentDocument).items)
+                        ? (docObj.data as AdjustmentDocument).items
+                        : []
+                      ).map((item, idx) => (
+                        <tr key={item?.ItemID || idx}>
+                          <td className="p-2 font-mono font-bold text-slate-900 border-r border-slate-300">
+                            {item?.ItemID}
+                          </td>
+                          <td className="p-2 font-medium border-r border-slate-300">{item?.ItemName}</td>
+                          <td className="p-2 text-right font-mono border-r border-slate-300">
+                            {item?.SystemQty} {item?.Unit}
+                          </td>
+                          <td className="p-2 text-right font-mono font-bold border-r border-slate-300">
+                            {item?.PhysicalQty} {item?.Unit}
+                          </td>
+                          <td className="p-2 text-right font-mono font-extrabold">
+                            {(item?.VarianceQty || 0) > 0 ? (
+                              <span className="text-emerald-700">+{item.VarianceQty} {item.Unit}</span>
+                            ) : (item?.VarianceQty || 0) < 0 ? (
+                              <span className="text-red-700">{item.VarianceQty} {item.Unit}</span>
+                            ) : (
+                              <span className="text-slate-700">0 {item?.Unit}</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    : (Array.isArray(docObj.data?.items) ? docObj.data.items : []).map((item, idx) => (
+                        <tr key={item?.ItemID || idx}>
+                          <td className="p-2 font-mono font-bold text-slate-900 border-r border-slate-300">
+                            {item?.ItemID}
+                          </td>
+                          <td className="p-2 font-medium border-r border-slate-300">{item?.ItemName}</td>
+                          <td className="p-2 text-slate-700 border-r border-slate-300">{item?.Category}</td>
+                          <td className="p-2 text-right font-mono font-extrabold text-slate-900">
+                            {isDelivery ? `+${item?.Qty || 0}` : item?.Qty || 0}
+                          </td>
+                        </tr>
+                      ))}
                 </tbody>
               </table>
             </div>
+          </div>
 
-            {/* Bottom Signatures */}
-            <div className="pt-2 grid grid-cols-2 gap-4 text-xs font-sans">
+          {/* Bottom-Pinned Signatures & Footer (Always anchored at bottom regardless of item count) */}
+          <div className="mt-auto pt-8 space-y-2">
+            <div className="grid grid-cols-2 gap-4 text-xs font-sans">
               <div className="border-2 border-slate-900 p-3 bg-slate-50 space-y-2">
                 <div className="font-bold text-slate-900 border-b border-slate-400 pb-1 uppercase text-[10px]">
                   {isDelivery
@@ -695,88 +539,12 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
               </div>
             </div>
 
-            {/* Print Footer Note */}
             <div className="text-[9px] text-slate-500 text-center font-mono pt-1">
-              *** Paramount Stationery & Cleaning Official Voucher — Formatted for Printing, Emailing and Archiving ***
+              *** Paramount Stationery &amp; Cleaning Official Voucher — Formatted for Printing, Emailing and Archiving ***
             </div>
           </div>
-        )}
-
-          {/* Modal Actions */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-700 no-print">
-            <button
-              type="button"
-              onClick={onClose}
-              className="w-full sm:w-auto px-4 py-2.5 text-xs font-medium text-slate-300 bg-slate-700 hover:bg-slate-600 rounded-xl transition text-center cursor-pointer"
-            >
-              Close Document
-            </button>
-
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-              <button
-                type="button"
-                onClick={handleTogglePrintFriendly}
-                className={`flex items-center justify-center space-x-1.5 px-3.5 py-2.5 text-xs font-bold rounded-xl border transition cursor-pointer ${
-                  isPrintFriendly && activeTab === 'visual'
-                    ? 'bg-amber-400 text-slate-950 border-amber-300 shadow'
-                    : 'bg-slate-800 text-slate-200 hover:text-white border-slate-600'
-                }`}
-                title="Switch to high-contrast Print-Friendly document sheet"
-              >
-                <Eye className="w-4 h-4" />
-                <span>Print-Friendly</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNativeSaveAsPdf}
-                className="flex-1 sm:flex-initial flex items-center justify-center space-x-1.5 px-4 py-2.5 text-xs font-bold text-white bg-teal-600 hover:bg-teal-500 rounded-xl shadow-lg transition active:scale-[0.98] cursor-pointer"
-                title="Trigger browser print dialog to Save as PDF"
-              >
-                <FileDown className="w-4 h-4 text-teal-100" />
-                <span>Save as PDF</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePrintNow}
-                className="flex-1 sm:flex-initial flex items-center justify-center space-x-1.5 px-4 py-2.5 text-xs font-bold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-xl shadow transition active:scale-[0.98] cursor-pointer"
-                title="Print voucher document directly"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Print Voucher</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenPdfNewTab}
-                className="flex-1 sm:flex-initial flex items-center justify-center space-x-1.5 px-4 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl shadow transition active:scale-[0.98] cursor-pointer"
-                title="Open full PDF viewer in a separate browser tab"
-              >
-                <ExternalLink className="w-4 h-4" />
-                <span>Open in Tab</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadPdf}
-                className={`flex-1 sm:flex-initial flex items-center justify-center space-x-2 px-5 py-2.5 text-xs font-bold text-white ${
-                  hasAutoSaved
-                    ? 'bg-slate-700 hover:bg-slate-600 ring-2 ring-emerald-400'
-                    : isDelivery
-                    ? 'bg-blue-600 hover:bg-blue-500'
-                    : isAdjustment
-                    ? 'bg-amber-600 hover:bg-amber-500'
-                    : 'bg-emerald-700 hover:bg-emerald-600'
-                } rounded-xl shadow transition active:scale-[0.98] cursor-pointer`}
-                title="Single click auto-save PDF to designated directory"
-              >
-                <Download className="w-4 h-4" />
-                <span>{hasAutoSaved ? '✓ PDF Auto-Saved' : 'Auto-Save to Directory'}</span>
-              </button>
-            </div>
-          </div>
-        </div>
-    </DraggableResizableModal>
+        </ScaledA4DocumentFrame>
+      )}
+    </AuthenticPdfViewerShell>
   );
 };

@@ -86,7 +86,7 @@ export default defineConfig(() => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,txt,woff2,wasm}'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,txt,woff2,wasm}'],
         globIgnores: ['**/sql-wasm-inline-*.js'],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         importScripts: ['sw-custom.js'],
@@ -96,14 +96,14 @@ export default defineConfig(() => ({
     }),
   ],
   build: {
-    target: 'es2020',
+    target: 'es2022',
     chunkSizeWarningLimit: 1400,
     rollupOptions: {
       output: {
         manualChunks: {
           'vendor-charts': ['recharts', 'd3'],
           'vendor-icons': ['lucide-react'],
-          'vendor-pdf': ['jspdf'],
+          'vendor-pdf': ['jspdf', 'pdfjs-dist'],
           'vendor-motion': ['motion'],
           'vendor-db': ['idb', 'sql.js'],
         },

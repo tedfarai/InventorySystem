@@ -248,8 +248,13 @@ function AppContent() {
     setCurrentUser,
     needsInitialSetup,
     syncStatus,
+    pendingMutations,
     pendingMutationsCount,
+    syncProgress,
     drainPendingMutations,
+    retryFailedMutation,
+    discardFailedMutation,
+    dismissSyncProgress,
     handleResetData,
     handleCreateBackup,
     handleRestoreBackup,
@@ -799,8 +804,13 @@ function AppContent() {
           isInstallable={isInstallable}
           onOpenInstallModal={() => setIsInstallModalOpen(true)}
           pendingMutationsCount={pendingMutationsCount}
+          pendingMutations={pendingMutations}
           onDrainQueue={drainPendingMutations}
+          onRetryMutation={retryFailedMutation}
+          onDiscardFailedMutation={discardFailedMutation}
           syncStatus={syncStatus}
+          syncProgress={syncProgress}
+          onDismissSyncProgress={dismissSyncProgress}
           onRefreshData={refreshAllFromSqlite}
           isRefreshing={isDataLoading}
         />
@@ -953,6 +963,7 @@ function AppContent() {
             <Suspense fallback={null}>
               <DocumentViewerModal
                 document={selectedAuditMovementDoc}
+                currentUser={currentUser}
                 onClose={() => setSelectedAuditMovementDoc(null)}
               />
             </Suspense>

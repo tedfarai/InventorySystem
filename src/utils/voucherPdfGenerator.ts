@@ -3,6 +3,7 @@ import type { DisplayableDocument } from '../components/simulator/DocumentViewer
 import {
   buildVoucherPdf as buildVoucherPdfCore,
   generateVoucherPdfFile as generateVoucherPdfFileCore,
+  type BuildVoucherPdfOptions,
 } from './voucherPdfCore';
 
 export {
@@ -10,15 +11,28 @@ export {
   printPdfFromUrl,
 } from './voucherPdfCore';
 export type {
+  BuildVoucherPdfOptions,
   OpenPdfTabResult,
   PrintPdfOptions,
   VoucherPdfFile,
 } from './voucherPdfCore';
 
-export function buildVoucherPdf(document: DisplayableDocument) {
-  return buildVoucherPdfCore(document, getPexGreenLogoDataUrl());
+export function buildVoucherPdf(
+  document: DisplayableDocument,
+  options?: Omit<BuildVoucherPdfOptions, 'logoData'>
+) {
+  return buildVoucherPdfCore(document, {
+    logoData: getPexGreenLogoDataUrl(),
+    includeDirectoryLocations: Boolean(options?.includeDirectoryLocations),
+  });
 }
 
-export function generateVoucherPdfFile(document: DisplayableDocument) {
-  return generateVoucherPdfFileCore(document, getPexGreenLogoDataUrl());
+export function generateVoucherPdfFile(
+  document: DisplayableDocument,
+  options?: Omit<BuildVoucherPdfOptions, 'logoData'>
+) {
+  return generateVoucherPdfFileCore(document, {
+    logoData: getPexGreenLogoDataUrl(),
+    includeDirectoryLocations: Boolean(options?.includeDirectoryLocations),
+  });
 }

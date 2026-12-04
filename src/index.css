@@ -132,15 +132,16 @@ html {
     html, body { background: #fff !important; color: #0f172a !important; print-color-adjust: exact !important; margin: 0 !important; padding: 0 !important; font-size: 11pt !important; }
     .no-print, nav, header, footer, button, .modal-backdrop-overlay, .excel-ribbon-bar, .excel-formula-bar, .excel-sheet-tabs, .toast-container { display: none !important; }
     .printable-document-modal { position: absolute !important; inset: 0 !important; width: 100% !important; min-height: 100% !important; padding: 0 !important; background: #fff !important; border: none !important; box-shadow: none !important; display: block !important; z-index: 999999 !important; }
-    .printable-document { width: 100% !important; max-width: 100% !important; padding: 0 !important; border: none !important; background: #fff !important; color: #0f172a !important; box-shadow: none !important; break-inside: avoid !important; }
-    .stationery-sheet { border: 1.5pt solid #0f172a !important; padding: 6mm 8mm !important; background: #fff !important; margin: 0 auto !important; break-inside: avoid !important; }
+    .printable-document { width: 100% !important; max-width: 100% !important; height: auto !important; padding: 0 !important; border: none !important; background: #fff !important; color: #0f172a !important; box-shadow: none !important; break-inside: avoid !important; }
+    .stationery-sheet-scale-box { width: 100% !important; height: auto !important; }
+    .stationery-sheet { width: 100% !important; min-height: 268mm !important; transform: none !important; border: 1.5pt solid #0f172a !important; padding: 6mm 8mm !important; background: #fff !important; margin: 0 auto !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; break-inside: avoid !important; }
     .stationery-sheet table { border-collapse: collapse !important; width: 100% !important; }
     .stationery-sheet th, .stationery-sheet td { border: 0.75pt solid #334155 !important; padding: 4pt 6pt !important; print-color-adjust: exact !important; }
     .stationery-sheet thead tr { background: #f1f5f9 !important; }
     .stationery-sheet tr:nth-child(even) { background: #f8fafc !important; }
     .stationery-sheet .logo-container { background: #22252a !important; min-width: 60px !important; }
     .stationery-sheet .logo-container img { display: block !important; max-height: 64px !important; width: auto !important; }
-    .printable-document-modal, .printable-document-modal > div, .printable-document-modal .printable-document, .printable-document-modal div[class*="overflow-y-auto"] { overflow: visible !important; max-height: none !important; }
+    .printable-document-modal, .printable-document-modal > div, .printable-document-modal .printable-document, .printable-document-modal div[class*="overflow-y-auto"], .printable-document-modal div[class*="overflow-auto"] { overflow: visible !important; max-height: none !important; }
   }
 }
 

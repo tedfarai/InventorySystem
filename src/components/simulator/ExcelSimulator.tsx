@@ -695,7 +695,9 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     const displayableDocument: DisplayableDocument = { type: 'ISSUE', data: doc };
     try {
       const { generateVoucherPdfFile } = await import('../../utils/voucherPdfGenerator');
-      const pdfFile = await generateVoucherPdfFile(displayableDocument);
+      const pdfFile = await generateVoucherPdfFile(displayableDocument, {
+        includeDirectoryLocations: isSuperiorAdmin,
+      });
       if (activeDocPdfFile) URL.revokeObjectURL(activeDocPdfFile.url);
       setActiveDocPdfFile(pdfFile);
       setActiveDocForPreview(doc);
@@ -711,7 +713,9 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   const handleOpenMovementDocument = async (document: DisplayableDocument) => {
     try {
       const { generateVoucherPdfFile } = await import('../../utils/voucherPdfGenerator');
-      const pdfFile = await generateVoucherPdfFile(document);
+      const pdfFile = await generateVoucherPdfFile(document, {
+        includeDirectoryLocations: isSuperiorAdmin,
+      });
       if (selectedMovementPdfFile) URL.revokeObjectURL(selectedMovementPdfFile.url);
       setSelectedMovementPdfFile(pdfFile);
       setSelectedMovementDoc(document);
@@ -2802,6 +2806,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         <DocumentViewerModal
           document={{ type: 'ISSUE', data: activeDocForPreview }}
           pdfFile={activeDocPdfFile || undefined}
+          currentUser={currentUser}
           onClose={() => {
             if (activeDocPdfFile) URL.revokeObjectURL(activeDocPdfFile.url);
             setActiveDocPdfFile(null);
@@ -2824,6 +2829,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       {activeModal === 'receivedDocPreview' && activeReceivedDocForPreview && (
         <ReceivedPdfPreviewModal
           doc={activeReceivedDocForPreview}
+          currentUser={currentUser}
           onClose={() => setActiveModal('none')}
         />
       )}
@@ -2997,6 +3003,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         <DocumentViewerModal
           document={selectedMovementDoc}
           pdfFile={selectedMovementPdfFile || undefined}
+          currentUser={currentUser}
           zIndex="z-[70]"
           onClose={() => {
             if (selectedMovementPdfFile) URL.revokeObjectURL(selectedMovementPdfFile.url);

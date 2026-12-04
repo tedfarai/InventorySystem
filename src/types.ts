@@ -363,6 +363,32 @@ export interface CollaborativeEvent {
 
 export type CloudSyncStatus = 'CONNECTED' | 'SYNCING' | 'OFFLINE' | 'DRAINING' | 'ERROR';
 
+export type SyncDrainPhase =
+  | 'IDLE'
+  | 'RECONNECTING'
+  | 'SYNCING_STATE'
+  | 'REPLAYING'
+  | 'COMPLETED'
+  | 'FAILED';
+
+export interface SyncDrainProgress {
+  phase: SyncDrainPhase;
+  totalQueued: number;
+  processedCount: number;
+  remainingCount: number;
+  percentage: number;
+  currentMutationId?: string;
+  currentMutationType?: OfflineMutation['type'];
+  currentMutationLabel?: string;
+  startedAt?: number;
+  completedAt?: number;
+  errorMessage?: string;
+  errorStatus?: number;
+  failedMutationIds?: string[];
+  failedCount?: number;
+  reconnectedFromOffline: boolean;
+}
+
 /**
  * PWA Offline Mutation Queue Entry
  * Guarantees zero data loss with Last-Write-Wins (LWW) resolution
@@ -393,6 +419,8 @@ export interface OfflineMutation {
   status: 'PENDING' | 'SYNCING' | 'RESOLVED' | 'FAILED';
   retryCount: number;
   errorMessage?: string;
+  lastErrorStatus?: number;
+  lastAttemptAt?: number;
 }
 
 export interface LwwConflictResolutionResult<T> {

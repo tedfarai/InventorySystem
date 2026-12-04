@@ -26,6 +26,7 @@ import {
   CollaborativeEvent,
   CloudSyncStatus,
   OfflineMutation,
+  SyncDrainProgress,
   CurrencyCode,
 } from '../types';
 import {
@@ -40,6 +41,7 @@ import { realtimeSyncService } from '../db/realtimeSyncService';
 import { getExchangeRate, normalizePriceAndValue } from '../utils/currencyUtils';
 import { authApi, InventoryApiError, inventoryApi, isSessionAuthenticated } from '../api/inventoryApi';
 import { loadInitialFromIndexedDB } from '../db/offlineStorage';
+import { IDLE_SYNC_PROGRESS } from '../utils/syncProgress';
 
 export function useSqliteProcurement() {
   const [isDbReady, setIsDbReady] = useState(false);
@@ -64,6 +66,7 @@ export function useSqliteProcurement() {
   const [liveCollabEvents, setLiveCollabEvents] = useState<CollaborativeEvent[]>([]);
   const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>('SYNCING');
   const [pendingMutations, setPendingMutations] = useState<OfflineMutation[]>([]);
+  const [syncProgress, setSyncProgress] = useState<SyncDrainProgress>(IDLE_SYNC_PROGRESS);
 
   // Active Session & Timed Access Window
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(null);
@@ -295,6 +298,11 @@ export function useSqliteProcurement() {
               setPendingMutations(mutations);
             }
           },
+          onSyncProgress: (progress) => {
+            if (mounted) {
+              setSyncProgress(progress);
+            }
+          },
           onAuthRequired: () => {
             if (mounted) {
               setCurrentUser(null);
@@ -342,6 +350,18 @@ export function useSqliteProcurement() {
 
   const drainPendingMutations = useCallback(async () => {
     return await realtimeSyncService.drainPendingMutations();
+  }, []);
+
+  const retryFailedMutation = useCallback(async (mutationId: string) => {
+    return await realtimeSyncService.retryFailedMutation(mutationId);
+  }, []);
+
+  const discardFailedMutation = useCallback(async (mutationId: string) => {
+    await realtimeSyncService.discardFailedMutation(mutationId);
+  }, []);
+
+  const dismissSyncProgress = useCallback(() => {
+    realtimeSyncService.dismissSyncProgress();
   }, []);
 
   // ===========================================================================
@@ -1786,7 +1806,11 @@ export function useSqliteProcurement() {
     syncStatus,
     pendingMutations,
     pendingMutationsCount: pendingMutations.length,
+    syncProgress,
     drainPendingMutations,
+    retryFailedMutation,
+    discardFailedMutation,
+    dismissSyncProgress,
     broadcastCollabEvent,
     handleResetData,
     handleCreateBackup,

@@ -22,11 +22,17 @@ import {
   CollaborativeEvent,
   CloudSyncStatus,
   OfflineMutation,
+  SyncDrainProgress,
 } from '../types';
+import {
+  IDLE_SYNC_PROGRESS,
+  describeOfflineMutation,
+} from '../utils/syncProgress';
 import {
   loadInitialFromIndexedDB,
   syncAllToIndexedDB,
   enqueueOfflineMutation,
+  updateOfflineMutation,
   getPendingMutations,
   removeMutationFromQueue,
   clearAllMutations,
@@ -122,6 +128,10 @@ export class RealtimeSyncService {
   private cachedPresences: Map<string, UserPresence> = new Map();
   private cachedPendingMutations: OfflineMutation[] = [];
   private serverCommitQueue: Promise<void> = Promise.resolve();
+  private wasOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+  private activeDrainPromise: Promise<number> | null = null;
+  private completedClearTimer: ReturnType<typeof setTimeout> | null = null;
+  private syncProgress: SyncDrainProgress = { ...IDLE_SYNC_PROGRESS };
 
   // Active Callbacks
   private onStockChangeCb?: (items: StockItem[]) => void;
@@ -138,6 +148,7 @@ export class RealtimeSyncService {
   private onEventBroadcastCb?: (event: CollaborativeEvent) => void;
   private onSyncStatusCb?: (status: CloudSyncStatus) => void;
   private onPendingMutationsChangeCb?: (mutations: OfflineMutation[]) => void;
+  private onSyncProgressCb?: (progress: SyncDrainProgress) => void;
   private onAuthRequiredCb?: () => void;
 
   setAuthenticated(authenticated: boolean) {
@@ -157,7 +168,7 @@ export class RealtimeSyncService {
       navigator.onLine &&
       this.cachedPendingMutations.length > 0
     ) {
-      void this.drainPendingMutations();
+      void this.drainPendingMutations({ reconnectedFromOffline: this.syncProgress.reconnectedFromOffline });
     }
   }
 
@@ -187,6 +198,7 @@ export class RealtimeSyncService {
     onEventBroadcast?: (event: CollaborativeEvent) => void;
     onSyncStatus?: (status: CloudSyncStatus) => void;
     onPendingMutationsChange?: (mutations: OfflineMutation[]) => void;
+    onSyncProgress?: (progress: SyncDrainProgress) => void;
     onAuthRequired?: () => void;
   }) {
     if (this.isInitialized) {
@@ -207,8 +219,11 @@ export class RealtimeSyncService {
     this.onEventBroadcastCb = callbacks.onEventBroadcast;
     this.onSyncStatusCb = callbacks.onSyncStatus;
     this.onPendingMutationsChangeCb = callbacks.onPendingMutationsChange;
+    this.onSyncProgressCb = callbacks.onSyncProgress;
     this.onAuthRequiredCb = callbacks.onAuthRequired;
     this.isAuthenticated = this.isAuthenticated || isSessionAuthenticated();
+    this.wasOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
+    this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
 
     this.unsubscribeSessionAuth = subscribeSessionAuth((authenticated) => {
       if (!authenticated) {
@@ -283,10 +298,14 @@ export class RealtimeSyncService {
         window.addEventListener('offline', this.handleOfflineEvent);
       }
 
-      // 5. Periodic Queue Drain Loop (every 10s if online & authenticated)
+      // 5. Periodic Queue Drain Loop (every 10s if online & authenticated & untouched pending items exist)
       this.queueDrainTimer = setInterval(() => {
-        if (navigator.onLine && this.isAuthenticated && this.cachedPendingMutations.length > 0) {
-          void this.drainPendingMutations();
+        if (
+          navigator.onLine &&
+          this.isAuthenticated &&
+          this.cachedPendingMutations.some((m) => m.status !== 'FAILED')
+        ) {
+          void this.drainPendingMutations({ autoOnlyPending: true });
         }
       }, 10000);
       this.serverRefreshTimer = setInterval(() => {
@@ -301,9 +320,13 @@ export class RealtimeSyncService {
       // 6. Request initial state mesh from peers
       this.broadcastMessage({ type: 'FORCE_RESYNC_REQUEST', clientId: this.clientId });
 
-      // 7. Drain any existing pending mutations immediately when authenticated
-      if (navigator.onLine && this.isAuthenticated && this.cachedPendingMutations.length > 0) {
-        void this.drainPendingMutations();
+      // 7. Drain any existing untouched pending mutations immediately when authenticated
+      if (
+        navigator.onLine &&
+        this.isAuthenticated &&
+        this.cachedPendingMutations.some((m) => m.status !== 'FAILED')
+      ) {
+        void this.drainPendingMutations({ autoOnlyPending: true });
       }
     } catch (err) {
       console.error('[RealtimeSyncService] Initialization error:', err);
@@ -315,6 +338,23 @@ export class RealtimeSyncService {
     if (this.onSyncStatusCb) {
       this.onSyncStatusCb(status);
     }
+  }
+
+  private clearCompletedProgressTimer() {
+    if (this.completedClearTimer) {
+      clearTimeout(this.completedClearTimer);
+      this.completedClearTimer = null;
+    }
+  }
+
+  private updateSyncProgress(progress: SyncDrainProgress) {
+    this.syncProgress = progress;
+    this.onSyncProgressCb?.(progress);
+  }
+
+  dismissSyncProgress() {
+    this.clearCompletedProgressTimer();
+    this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
   }
 
   private async refreshServerState(): Promise<void> {
@@ -340,14 +380,40 @@ export class RealtimeSyncService {
   }
 
   private handleOnlineEvent = () => {
+    const cameBackOnline = this.wasOffline;
+    this.wasOffline = false;
     this.updateSyncStatus('CONNECTED');
-    if (this.isAuthenticated && this.cachedPendingMutations.length > 0) {
-      void this.drainPendingMutations();
+
+    if (this.cachedPendingMutations.length > 0) {
+      const total = this.cachedPendingMutations.length;
+      if (cameBackOnline) {
+        this.clearCompletedProgressTimer();
+        this.updateSyncProgress({
+          phase: 'RECONNECTING',
+          totalQueued: total,
+          processedCount: 0,
+          remainingCount: total,
+          percentage: 0,
+          currentMutationLabel: this.isAuthenticated
+            ? `Connection restored — preparing ${total} queued transaction${total === 1 ? '' : 's'}`
+            : `Connection restored — sign in to sync ${total} queued transaction${total === 1 ? '' : 's'}`,
+          startedAt: Date.now(),
+          reconnectedFromOffline: true,
+        });
+      }
+      if (this.isAuthenticated) {
+        void this.drainPendingMutations({ reconnectedFromOffline: cameBackOnline });
+      }
     }
   };
 
   private handleOfflineEvent = () => {
+    this.wasOffline = true;
+    this.clearCompletedProgressTimer();
     this.updateSyncStatus('OFFLINE');
+    if (this.syncProgress.phase !== 'IDLE') {
+      this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
+    }
   };
 
   private handleStorageEvent = (e: StorageEvent) => {
@@ -1283,70 +1349,618 @@ export class RealtimeSyncService {
   // PWA BACKGROUND SYNC & MUTATION QUEUE DRAINER
   // ===========================================================================
 
-  async drainPendingMutations(): Promise<number> {
-    if ((typeof navigator !== 'undefined' && !navigator.onLine) || !this.isAuthenticated) {
-      return 0;
-    }
-    const mutations = await getPendingMutations();
-    if (mutations.length === 0) return 0;
+  private applyMutationToCachedState(mut: OfflineMutation): void {
+    switch (mut.type) {
+      case 'STOCK_UPDATE': {
+        const item = mut.payload as StockItem | undefined;
+        if (!item?.ItemID) break;
+        const existing = this.cachedStock.find((s) => s.ItemID === item.ItemID);
+        if (!existing) {
+          this.cachedStock = [...this.cachedStock, item].sort((a, b) =>
+            a.ItemID.localeCompare(b.ItemID)
+          );
+        } else {
+          const res = resolveStockItemLWW(existing, item);
+          this.cachedStock = this.cachedStock.map((s) =>
+            s.ItemID === item.ItemID ? res.resolved : s
+          );
+        }
+        break;
+      }
 
-    this.updateSyncStatus('DRAINING');
-    try {
-      if (!(await this.commitServerState())) {
-        this.updateSyncStatus(
-          typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'CONNECTED'
-        );
+      case 'STOCK_BATCH': {
+        if (Array.isArray(mut.payload)) {
+          this.cachedStock = mergeStockCatalogsLWW(this.cachedStock, mut.payload).merged;
+        }
+        break;
+      }
+
+      case 'STOCK_DELETE': {
+        if (typeof mut.payload === 'string' && mut.payload) {
+          this.cachedStock = this.cachedStock.filter((item) => item.ItemID !== mut.payload);
+        }
+        break;
+      }
+
+      case 'ISSUE_TRANSACTION': {
+        const p = mut.payload as {
+          stockUpdates?: StockItem[];
+          issueDoc?: IssuedDocument;
+          movementLogs?: MovementLogEntry[];
+        } | undefined;
+        if (Array.isArray(p?.stockUpdates)) {
+          this.cachedStock = mergeStockCatalogsLWW(this.cachedStock, p.stockUpdates).merged;
+        }
+        if (Array.isArray(p?.movementLogs)) {
+          this.cachedLogs = mergeMovementLogs(this.cachedLogs, p.movementLogs);
+        }
+        if (p?.issueDoc) {
+          this.cachedIssuedDocs = mergeDocuments(this.cachedIssuedDocs, [p.issueDoc], 'slipNumber');
+        }
+        break;
+      }
+
+      case 'DELIVERY_TRANSACTION': {
+        const p = mut.payload as {
+          stockUpdates?: StockItem[];
+          receivedDoc?: ReceivedDocument;
+          movementLogs?: MovementLogEntry[];
+        } | undefined;
+        if (Array.isArray(p?.stockUpdates)) {
+          this.cachedStock = mergeStockCatalogsLWW(this.cachedStock, p.stockUpdates).merged;
+        }
+        if (Array.isArray(p?.movementLogs)) {
+          this.cachedLogs = mergeMovementLogs(this.cachedLogs, p.movementLogs);
+        }
+        if (p?.receivedDoc) {
+          this.cachedReceivedDocs = mergeDocuments(
+            this.cachedReceivedDocs,
+            [p.receivedDoc],
+            'voucherNumber'
+          );
+        }
+        break;
+      }
+
+      case 'ADJUSTMENT_TRANSACTION': {
+        const p = mut.payload as {
+          stockUpdates?: StockItem[];
+          adjDoc?: AdjustmentDocument;
+          movementLogs?: MovementLogEntry[];
+        } | undefined;
+        if (Array.isArray(p?.stockUpdates)) {
+          this.cachedStock = mergeStockCatalogsLWW(this.cachedStock, p.stockUpdates).merged;
+        }
+        if (Array.isArray(p?.movementLogs)) {
+          this.cachedLogs = mergeMovementLogs(this.cachedLogs, p.movementLogs);
+        }
+        if (p?.adjDoc) {
+          this.cachedAdjDocs = mergeDocuments(this.cachedAdjDocs, [p.adjDoc], 'voucherNumber');
+        }
+        break;
+      }
+
+      case 'ADJUSTMENT_REQUEST': {
+        if (mut.payload) {
+          this.cachedAdjReqs = mergeAdjustmentRequests(this.cachedAdjReqs, [
+            mut.payload as StockAdjustmentRequest,
+          ]);
+        }
+        break;
+      }
+
+      case 'DEPARTMENT_UPDATE': {
+        const p = mut.payload as Department | { deletedId?: string } | undefined;
+        if (p && 'deletedId' in p && p.deletedId) {
+          this.cachedDepts = this.cachedDepts.filter((d) => d.DeptID !== p.deletedId);
+        } else if (p && 'DeptID' in p) {
+          this.cachedDepts = [
+            ...this.cachedDepts.filter((d) => d.DeptID !== p.DeptID),
+            p,
+          ].sort((a, b) => a.DeptID.localeCompare(b.DeptID));
+        }
+        break;
+      }
+
+      case 'MANAGER_UPDATE': {
+        const p = mut.payload as Manager | { deletedId?: string } | undefined;
+        if (p && 'deletedId' in p && p.deletedId) {
+          this.cachedManagers = this.cachedManagers.filter((m) => m.ManagerID !== p.deletedId);
+        } else if (p && 'ManagerID' in p) {
+          this.cachedManagers = [
+            ...this.cachedManagers.filter((m) => m.ManagerID !== p.ManagerID),
+            p,
+          ].sort((a, b) => a.ManagerID.localeCompare(b.ManagerID));
+        }
+        break;
+      }
+
+      case 'ADMIN_UPDATE': {
+        const p = mut.payload as AdminUser | undefined;
+        if (p?.IssuerID) {
+          this.cachedAdmins = [
+            ...this.cachedAdmins.filter((a) => a.IssuerID !== p.IssuerID),
+            p,
+          ].sort((a, b) => a.IssuerID.localeCompare(b.IssuerID));
+        }
+        break;
+      }
+
+      case 'BACKUP_UPDATE': {
+        const p = mut.payload as
+          | BackupSnapshot
+          | { deletedId?: string; retentionDays?: number }
+          | undefined;
+        if (p && 'deletedId' in p && p.deletedId) {
+          this.cachedBackups = this.cachedBackups.filter((b) => b.id !== p.deletedId);
+        } else if (p && 'retentionDays' in p && typeof p.retentionDays === 'number') {
+          const cutoff = Date.now() - p.retentionDays * 24 * 60 * 60 * 1000;
+          this.cachedBackups = this.cachedBackups.filter(
+            (b) => new Date(b.timestamp).getTime() >= cutoff
+          );
+        } else if (p && 'id' in p) {
+          this.cachedBackups = [p, ...this.cachedBackups.filter((b) => b.id !== p.id)];
+        }
+        break;
+      }
+    }
+  }
+
+  private async markMutationsStatus(
+    targetIds: Set<string>,
+    status: OfflineMutation['status'],
+    errorDetails?: { errorMessage?: string; errorStatus?: number; incrementRetry?: boolean }
+  ): Promise<OfflineMutation[]> {
+    const attemptAt = Date.now();
+    const updatedList: OfflineMutation[] = [];
+
+    for (const mut of this.cachedPendingMutations) {
+      if (targetIds.has(mut.id)) {
+        const nextMut: OfflineMutation = {
+          ...mut,
+          status,
+          retryCount: errorDetails?.incrementRetry ? (mut.retryCount || 0) + 1 : mut.retryCount || 0,
+          ...(status === 'FAILED'
+            ? {
+                errorMessage: errorDetails?.errorMessage ?? mut.errorMessage,
+                lastErrorStatus: errorDetails?.errorStatus ?? mut.lastErrorStatus,
+                lastAttemptAt: attemptAt,
+              }
+            : status === 'SYNCING'
+            ? { lastAttemptAt: attemptAt }
+            : {}),
+        };
+        await updateOfflineMutation(nextMut);
+        updatedList.push(nextMut);
+      } else {
+        updatedList.push(mut);
+      }
+    }
+
+    this.cachedPendingMutations = updatedList;
+    this.onPendingMutationsChangeCb?.(this.cachedPendingMutations);
+    return updatedList;
+  }
+
+  async drainPendingMutations(options?: {
+    reconnectedFromOffline?: boolean;
+    mutationIds?: string[];
+    refreshBeforeCommit?: boolean;
+    autoOnlyPending?: boolean;
+  }): Promise<number> {
+    if (this.activeDrainPromise) {
+      return await this.activeDrainPromise;
+    }
+
+    const runDrain = async (): Promise<number> => {
+      if ((typeof navigator !== 'undefined' && !navigator.onLine) || !this.isAuthenticated) {
         return 0;
       }
 
-      for (const mut of mutations) {
-        if (mut.type === 'STOCK_DELETE') {
-          this.broadcastMessage({ type: 'STOCK_ITEM_DELETED', payload: mut.payload });
-        } else if (mut.type === 'STOCK_UPDATE') {
-          this.broadcastMessage({ type: 'STOCK_ITEM_UPDATED', payload: mut.payload });
-        } else if (mut.type === 'STOCK_BATCH') {
-          this.broadcastMessage({ type: 'STOCK_CHANGED', payload: mut.payload });
-        } else if (mut.type === 'ISSUE_TRANSACTION') {
-          this.broadcastMessage({ type: 'ISSUE_TRANSACTION', payload: mut.payload });
-        } else if (mut.type === 'DELIVERY_TRANSACTION') {
-          this.broadcastMessage({ type: 'DELIVERY_TRANSACTION', payload: mut.payload });
-        } else if (mut.type === 'ADJUSTMENT_TRANSACTION') {
-          this.broadcastMessage({ type: 'ADJUSTMENT_TRANSACTION', payload: mut.payload });
-        } else if (mut.type === 'ADJUSTMENT_REQUEST') {
-          this.broadcastMessage({ type: 'ADJUSTMENT_REQUEST', payload: mut.payload });
-        } else if (mut.type === 'DEPARTMENT_UPDATE') {
-          this.broadcastMessage({ type: 'DEPARTMENT_CHANGED', payload: mut.payload });
-        } else if (mut.type === 'MANAGER_UPDATE') {
-          this.broadcastMessage({ type: 'MANAGER_CHANGED', payload: mut.payload });
-        } else if (mut.type === 'ADMIN_UPDATE') {
-          this.broadcastMessage({ type: 'ADMIN_CHANGED', payload: mut.payload });
-        }
-        await removeMutationFromQueue(mut.id);
+      const storedMutations = await getPendingMutations();
+      const mergedById = new Map<string, OfflineMutation>();
+      for (const m of storedMutations) {
+        if (m?.id) mergedById.set(m.id, m);
       }
-    } catch (error) {
-      console.warn('[RealtimeSyncService] Mutation drain failed:', error);
-      this.updateSyncStatus('ERROR');
-      return 0;
-    }
+      for (const m of this.cachedPendingMutations) {
+        if (m?.id && !mergedById.has(m.id)) mergedById.set(m.id, m);
+      }
+      const allSorted = Array.from(mergedById.values()).sort((a, b) => a.timestamp - b.timestamp);
+      this.cachedPendingMutations = allSorted;
 
-    this.cachedPendingMutations = await getPendingMutations();
-    if (this.onPendingMutationsChangeCb) {
-      this.onPendingMutationsChangeCb(this.cachedPendingMutations);
-    }
-
-    this.updateSyncStatus('CONNECTED');
-
-    const drainedCount = mutations.length;
-    if (drainedCount > 0) {
-      this.broadcastEvent({
-        type: 'QUEUE_DRAINED',
-        summary: `PWA Background Sync drained and reconciled ${drainedCount} offline mutations seamlessly`,
-        userId: 'system',
-        userName: 'PWA Sync Engine',
+      const requestedIds = options?.mutationIds ? new Set(options.mutationIds) : null;
+      const mutations = allSorted.filter((m) => {
+        if (requestedIds) return requestedIds.has(m.id);
+        if (options?.autoOnlyPending) return m.status !== 'FAILED';
+        return true;
       });
+
+      if (mutations.length === 0) {
+        return 0;
+      }
+
+      const total = mutations.length;
+      const targetIdSet = new Set(mutations.map((m) => m.id));
+      const reconnected =
+        options?.reconnectedFromOffline ?? (this.wasOffline || this.syncProgress.reconnectedFromOffline);
+      const startedAt = Date.now();
+      const isTargetedRetry = Boolean(requestedIds && requestedIds.size === 1);
+      const firstLabel = describeOfflineMutation(mutations[0]);
+
+      this.clearCompletedProgressTimer();
+      this.updateSyncStatus('DRAINING');
+
+      await this.markMutationsStatus(targetIdSet, 'SYNCING');
+
+      this.updateSyncProgress({
+        phase: 'SYNCING_STATE',
+        totalQueued: total,
+        processedCount: 0,
+        remainingCount: total,
+        percentage: 8,
+        currentMutationId: mutations[0]?.id,
+        currentMutationType: mutations[0]?.type,
+        currentMutationLabel: isTargetedRetry
+          ? `Retrying: ${firstLabel}`
+          : `Uploading snapshot (${total} queued transaction${total === 1 ? '' : 's'})...`,
+        startedAt,
+        reconnectedFromOffline: reconnected,
+      });
+
+      let processedCount = 0;
+
+      try {
+        if (options?.refreshBeforeCommit || mutations.some((m) => m.lastErrorStatus === 409 || m.status === 'FAILED')) {
+          try {
+            const remote = await inventoryApi.getState();
+            this.serverRevision = remote.revision;
+            this.setCachedState(remote.state);
+          } catch (refreshErr) {
+            if (refreshErr instanceof InventoryApiError && refreshErr.status === 401) {
+              this.setAuthenticated(false);
+              this.onAuthRequiredCb?.();
+              const msg = refreshErr.message || 'Authentication required. Sign in to sync queued transactions.';
+              await this.markMutationsStatus(targetIdSet, 'FAILED', {
+                errorMessage: msg,
+                errorStatus: 401,
+                incrementRetry: true,
+              });
+              this.updateSyncStatus('ERROR');
+              this.updateSyncProgress({
+                phase: 'FAILED',
+                totalQueued: total,
+                processedCount: 0,
+                remainingCount: total,
+                percentage: 0,
+                currentMutationId: mutations[0]?.id,
+                currentMutationType: mutations[0]?.type,
+                currentMutationLabel: firstLabel,
+                startedAt,
+                errorMessage: msg,
+                errorStatus: 401,
+                failedMutationIds: Array.from(targetIdSet),
+                failedCount: total,
+                reconnectedFromOffline: reconnected,
+              });
+              return 0;
+            }
+            if (refreshErr instanceof InventoryApiError && refreshErr.status !== 404) {
+              throw refreshErr;
+            }
+          }
+        }
+
+        for (const mut of mutations) {
+          this.applyMutationToCachedState(mut);
+        }
+
+        const wasAuthBeforeCommit = this.isAuthenticated;
+        if (!(await this.commitServerState())) {
+          const isOnlineNow = typeof navigator === 'undefined' || navigator.onLine;
+          const authLost = wasAuthBeforeCommit && !this.isAuthenticated;
+
+          if (isOnlineNow && authLost) {
+            const msg = 'Session expired. Sign in again to re-process queued transactions.';
+            await this.markMutationsStatus(targetIdSet, 'FAILED', {
+              errorMessage: msg,
+              errorStatus: 401,
+              incrementRetry: true,
+            });
+            this.updateSyncStatus('ERROR');
+            this.updateSyncProgress({
+              phase: 'FAILED',
+              totalQueued: total,
+              processedCount: 0,
+              remainingCount: total,
+              percentage: 0,
+              currentMutationId: mutations[0]?.id,
+              currentMutationType: mutations[0]?.type,
+              currentMutationLabel: firstLabel,
+              startedAt,
+              errorMessage: msg,
+              errorStatus: 401,
+              failedMutationIds: Array.from(targetIdSet),
+              failedCount: total,
+              reconnectedFromOffline: reconnected,
+            });
+            return 0;
+          }
+
+          if (isOnlineNow) {
+            const msg = 'Server did not accept the offline snapshot. Check connection and retry.';
+            await this.markMutationsStatus(targetIdSet, 'FAILED', {
+              errorMessage: msg,
+              errorStatus: 0,
+              incrementRetry: true,
+            });
+            this.updateSyncStatus('ERROR');
+            this.updateSyncProgress({
+              phase: 'FAILED',
+              totalQueued: total,
+              processedCount: 0,
+              remainingCount: total,
+              percentage: 0,
+              currentMutationId: mutations[0]?.id,
+              currentMutationType: mutations[0]?.type,
+              currentMutationLabel: firstLabel,
+              startedAt,
+              errorMessage: msg,
+              errorStatus: 0,
+              failedMutationIds: Array.from(targetIdSet),
+              failedCount: total,
+              reconnectedFromOffline: reconnected,
+            });
+            return 0;
+          }
+
+          await this.markMutationsStatus(targetIdSet, 'PENDING');
+          this.updateSyncStatus('OFFLINE');
+          this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
+          return 0;
+        }
+
+        for (let i = 0; i < mutations.length; i++) {
+          const mut = mutations[i];
+          const mutLabel = describeOfflineMutation(mut);
+
+          this.updateSyncProgress({
+            phase: 'REPLAYING',
+            totalQueued: total,
+            processedCount,
+            remainingCount: total - processedCount,
+            percentage: Math.max(10, Math.round(((processedCount + 0.5) / total) * 100)),
+            currentMutationId: mut.id,
+            currentMutationType: mut.type,
+            currentMutationLabel: mutLabel,
+            startedAt,
+            reconnectedFromOffline: reconnected,
+          });
+
+          if (mut.type === 'STOCK_DELETE') {
+            this.broadcastMessage({ type: 'STOCK_ITEM_DELETED', payload: mut.payload });
+          } else if (mut.type === 'STOCK_UPDATE') {
+            this.broadcastMessage({ type: 'STOCK_ITEM_UPDATED', payload: mut.payload });
+          } else if (mut.type === 'STOCK_BATCH') {
+            this.broadcastMessage({ type: 'STOCK_CHANGED', payload: mut.payload });
+          } else if (mut.type === 'ISSUE_TRANSACTION') {
+            this.broadcastMessage({ type: 'ISSUE_TRANSACTION', payload: mut.payload });
+          } else if (mut.type === 'DELIVERY_TRANSACTION') {
+            this.broadcastMessage({ type: 'DELIVERY_TRANSACTION', payload: mut.payload });
+          } else if (mut.type === 'ADJUSTMENT_TRANSACTION') {
+            this.broadcastMessage({ type: 'ADJUSTMENT_TRANSACTION', payload: mut.payload });
+          } else if (mut.type === 'ADJUSTMENT_REQUEST') {
+            this.broadcastMessage({ type: 'ADJUSTMENT_REQUEST', payload: mut.payload });
+          } else if (mut.type === 'DEPARTMENT_UPDATE') {
+            this.broadcastMessage({ type: 'DEPARTMENT_CHANGED', payload: mut.payload });
+          } else if (mut.type === 'MANAGER_UPDATE') {
+            this.broadcastMessage({ type: 'MANAGER_CHANGED', payload: mut.payload });
+          } else if (mut.type === 'ADMIN_UPDATE') {
+            this.broadcastMessage({ type: 'ADMIN_CHANGED', payload: mut.payload });
+          }
+
+          await removeMutationFromQueue(mut.id);
+          this.cachedPendingMutations = this.cachedPendingMutations.filter((m) => m.id !== mut.id);
+          this.onPendingMutationsChangeCb?.(this.cachedPendingMutations);
+
+          processedCount += 1;
+          this.updateSyncProgress({
+            phase: 'REPLAYING',
+            totalQueued: total,
+            processedCount,
+            remainingCount: Math.max(0, total - processedCount),
+            percentage: Math.round((processedCount / total) * 100),
+            currentMutationId: mut.id,
+            currentMutationType: mut.type,
+            currentMutationLabel: mutLabel,
+            startedAt,
+            reconnectedFromOffline: reconnected,
+          });
+        }
+      } catch (error) {
+        console.warn('[RealtimeSyncService] Mutation drain failed:', error);
+        const errorStatus = error instanceof InventoryApiError ? error.status : undefined;
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : 'Unable to finish syncing queued transactions.';
+
+        const remainingIdsToMark = new Set(
+          mutations.slice(processedCount).map((m) => m.id)
+        );
+        await this.markMutationsStatus(remainingIdsToMark, 'FAILED', {
+          errorMessage: message,
+          errorStatus,
+          incrementRetry: true,
+        });
+
+        this.updateSyncStatus('ERROR');
+        this.updateSyncProgress({
+          phase: 'FAILED',
+          totalQueued: total,
+          processedCount,
+          remainingCount: Math.max(0, total - processedCount),
+          percentage: Math.round((processedCount / total) * 100),
+          currentMutationId: mutations[processedCount]?.id ?? mutations[0]?.id,
+          currentMutationType: mutations[processedCount]?.type ?? mutations[0]?.type,
+          currentMutationLabel: describeOfflineMutation(mutations[processedCount] ?? mutations[0]),
+          startedAt,
+          errorMessage: message,
+          errorStatus,
+          failedMutationIds: Array.from(remainingIdsToMark),
+          failedCount: remainingIdsToMark.size,
+          reconnectedFromOffline: reconnected,
+        });
+        return processedCount;
+      }
+
+      const remainingFromDb = await getPendingMutations();
+      if (remainingFromDb.length > 0) {
+        this.cachedPendingMutations = remainingFromDb;
+      }
+      this.onPendingMutationsChangeCb?.(this.cachedPendingMutations);
+
+      const remainingFailed = this.cachedPendingMutations.filter((m) => m.status === 'FAILED');
+
+      this.updateSyncStatus(remainingFailed.length > 0 ? 'ERROR' : 'CONNECTED');
+      this.updateSyncProgress({
+        phase: 'COMPLETED',
+        totalQueued: total,
+        processedCount: total,
+        remainingCount: remainingFailed.length,
+        percentage: 100,
+        startedAt,
+        completedAt: Date.now(),
+        errorMessage: remainingFailed[0]?.errorMessage,
+        errorStatus: remainingFailed[0]?.lastErrorStatus,
+        failedMutationIds: remainingFailed.map((m) => m.id),
+        failedCount: remainingFailed.length,
+        reconnectedFromOffline: reconnected,
+      });
+
+      if (remainingFailed.length === 0) {
+        this.completedClearTimer = setTimeout(() => {
+          if (this.syncProgress.phase === 'COMPLETED') {
+            this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
+          }
+          this.completedClearTimer = null;
+        }, 4000);
+      }
+
+      if (processedCount > 0) {
+        this.broadcastEvent({
+          type: 'QUEUE_DRAINED',
+          summary: `PWA Background Sync drained and reconciled ${processedCount} offline mutations seamlessly`,
+          userId: 'system',
+          userName: 'PWA Sync Engine',
+        });
+      }
+
+      return processedCount;
+    };
+
+    this.activeDrainPromise = runDrain().finally(() => {
+      this.activeDrainPromise = null;
+    });
+    return await this.activeDrainPromise;
+  }
+
+  async retryFailedMutation(mutationId: string): Promise<boolean> {
+    let target = this.cachedPendingMutations.find((m) => m.id === mutationId);
+    if (!target) {
+      const stored = await getPendingMutations();
+      target = stored.find((m) => m.id === mutationId);
+      if (stored.length > 0) {
+        this.cachedPendingMutations = stored;
+      }
+    }
+    if (!target) {
+      return false;
     }
 
-    return drainedCount;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      return false;
+    }
+
+    if (!this.isAuthenticated) {
+      const msg = 'Authentication required. Sign in before retrying this failed transaction.';
+      await this.markMutationsStatus(new Set([mutationId]), 'FAILED', {
+        errorMessage: msg,
+        errorStatus: 401,
+        incrementRetry: true,
+      });
+      this.updateSyncStatus('ERROR');
+      this.updateSyncProgress({
+        phase: 'FAILED',
+        totalQueued: this.cachedPendingMutations.length,
+        processedCount: 0,
+        remainingCount: this.cachedPendingMutations.length,
+        percentage: 0,
+        currentMutationId: mutationId,
+        currentMutationType: target.type,
+        currentMutationLabel: describeOfflineMutation(target),
+        errorMessage: msg,
+        errorStatus: 401,
+        failedMutationIds: [mutationId],
+        failedCount:
+          this.cachedPendingMutations.filter((m) => m.status === 'FAILED').length || 1,
+        reconnectedFromOffline: this.syncProgress.reconnectedFromOffline,
+      });
+      return false;
+    }
+
+    const processed = await this.drainPendingMutations({
+      mutationIds: [mutationId],
+      reconnectedFromOffline: this.syncProgress.reconnectedFromOffline,
+      refreshBeforeCommit: true,
+    });
+    return processed > 0;
+  }
+
+  async discardFailedMutation(mutationId: string): Promise<void> {
+    await removeMutationFromQueue(mutationId);
+    this.cachedPendingMutations = this.cachedPendingMutations.filter((m) => m.id !== mutationId);
+    this.onPendingMutationsChangeCb?.(this.cachedPendingMutations);
+
+    const remainingFailed = this.cachedPendingMutations.filter((m) => m.status === 'FAILED');
+    if (this.cachedPendingMutations.length === 0) {
+      if ((typeof navigator === 'undefined' || navigator.onLine) && this.isAuthenticated) {
+        try {
+          const remote = await inventoryApi.getState();
+          this.serverRevision = remote.revision;
+          this.setCachedState(remote.state);
+          await this.persistCurrentState();
+        } catch {
+          // Non-fatal fallback if offline or restricted
+        }
+      }
+      this.updateSyncStatus(
+        typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'CONNECTED'
+      );
+      this.dismissSyncProgress();
+      return;
+    }
+
+    if (remainingFailed.length > 0) {
+      this.updateSyncStatus('ERROR');
+      this.updateSyncProgress({
+        phase: 'FAILED',
+        totalQueued: this.cachedPendingMutations.length,
+        processedCount: 0,
+        remainingCount: this.cachedPendingMutations.length,
+        percentage: 0,
+        currentMutationId: remainingFailed[0].id,
+        currentMutationType: remainingFailed[0].type,
+        currentMutationLabel: describeOfflineMutation(remainingFailed[0]),
+        errorMessage: remainingFailed[0].errorMessage,
+        errorStatus: remainingFailed[0].lastErrorStatus,
+        failedMutationIds: remainingFailed.map((m) => m.id),
+        failedCount: remainingFailed.length,
+        reconnectedFromOffline: this.syncProgress.reconnectedFromOffline,
+      });
+    } else {
+      this.updateSyncStatus('CONNECTED');
+      this.dismissSyncProgress();
+    }
   }
 
   /**
@@ -1354,6 +1968,7 @@ export class RealtimeSyncService {
    */
   cleanup() {
     this.stopPresenceHeartbeat();
+    this.clearCompletedProgressTimer();
     if (this.unsubscribeSessionAuth) {
       this.unsubscribeSessionAuth();
       this.unsubscribeSessionAuth = null;

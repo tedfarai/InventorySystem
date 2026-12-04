@@ -407,6 +407,18 @@ export async function removeMutationFromQueue(mutationId: string): Promise<void>
 }
 
 /**
+ * Updates an existing mutation entry in IndexedDB (e.g., FAILED status, retryCount, errorMessage)
+ */
+export async function updateOfflineMutation(mutation: OfflineMutation): Promise<void> {
+  try {
+    const db = await getOfflineDB();
+    await db.put('mutation_queue', mutation);
+  } catch (err) {
+    console.warn('[OfflineStorage] Failed to update mutation:', err);
+  }
+}
+
+/**
  * Clears entire mutation queue after successful drain
  */
 export async function clearAllMutations(): Promise<void> {
