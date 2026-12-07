@@ -6,7 +6,7 @@
  * ===============================================================================
  */
 
-import ExcelJS from 'exceljs';
+import type ExcelJS from 'exceljs';
 
 const EXCEL_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -49,17 +49,18 @@ export async function downloadExcelWorkbook(workbook: ExcelJS.Workbook, fileName
  * Exports tabular data to standard Microsoft Excel (.xlsx) file
  */
 export function exportTableToExcel(data: any[], sheetName: string, fileName: string): void {
-  try {
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet(sheetName.substring(0, 31)); // Excel limit is 31 chars for sheet name
-    addJsonDataToWorksheet(worksheet, data);
-    const cleanFileName = `${fileName.replace(/[/\\?%*:|"<>]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    void downloadExcelWorkbook(workbook, cleanFileName).catch((err) => {
+  void (async () => {
+    try {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet(sheetName.substring(0, 31));
+      addJsonDataToWorksheet(worksheet, data);
+      const cleanFileName = `${fileName.replace(/[/\\?%*:|"<>]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      await downloadExcelWorkbook(workbook, cleanFileName);
+    } catch (err) {
       console.error('[pwaExport] Excel export error:', err);
-    });
-  } catch (err) {
-    console.error('[pwaExport] Excel export error:', err);
-  }
+    }
+  })();
 }
 
 /**
@@ -69,19 +70,20 @@ export function exportMultiSheetExcel(
   sheets: { name: string; data: any[] }[],
   fileName: string
 ): void {
-  try {
-    const workbook = new ExcelJS.Workbook();
-    sheets.forEach(({ name, data }) => {
-      const worksheet = workbook.addWorksheet(name.substring(0, 31));
-      addJsonDataToWorksheet(worksheet, data);
-    });
-    const cleanFileName = `${fileName.replace(/[/\\?%*:|"<>]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    void downloadExcelWorkbook(workbook, cleanFileName).catch((err) => {
+  void (async () => {
+    try {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      sheets.forEach(({ name, data }) => {
+        const worksheet = workbook.addWorksheet(name.substring(0, 31));
+        addJsonDataToWorksheet(worksheet, data);
+      });
+      const cleanFileName = `${fileName.replace(/[/\\?%*:|"<>]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+      await downloadExcelWorkbook(workbook, cleanFileName);
+    } catch (err) {
       console.error('[pwaExport] Multi-sheet Excel export error:', err);
-    });
-  } catch (err) {
-    console.error('[pwaExport] Multi-sheet Excel export error:', err);
-  }
+    }
+  })();
 }
 
 /**

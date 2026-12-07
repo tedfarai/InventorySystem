@@ -16,7 +16,6 @@ import {
   ShieldAlert,
   Zap,
 } from 'lucide-react';
-import ExcelJS from 'exceljs';
 import {
   ExecutiveAnalyticsSummary,
 } from '../../utils/predictiveAnalytics';
@@ -94,7 +93,7 @@ export const ExecutiveAiInsightsPanel: React.FC<ExecutiveAiInsightsPanelProps> =
   }, [itemPredictions, searchQuery, selectedCategory, urgencyFilter, sortBy]);
 
   // Export predictions to Excel
-  const handleExportForecastExcel = () => {
+  const handleExportForecastExcel = async () => {
     const data = filteredPredictions.map((p) => ({
       'Item ID': p.itemID,
       'Item Name': p.itemName,
@@ -112,13 +111,16 @@ export const ExecutiveAiInsightsPanel: React.FC<ExecutiveAiInsightsPanelProps> =
       'AI Recommendation': p.recommendationReason,
     }));
 
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('AI Demand Forecast');
-    addJsonDataToWorksheet(worksheet, data);
-    const fileName = `Paramount_Stock_AI_Forecast_${new Date().toISOString().substring(0, 10)}.xlsx`;
-    void downloadExcelWorkbook(workbook, fileName).catch((err) => {
+    try {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('AI Demand Forecast');
+      addJsonDataToWorksheet(worksheet, data);
+      const fileName = `Paramount_Stock_AI_Forecast_${new Date().toISOString().substring(0, 10)}.xlsx`;
+      await downloadExcelWorkbook(workbook, fileName);
+    } catch (err) {
       console.error('AI forecast export failed:', err);
-    });
+    }
   };
 
   // Generate or regenerate AI Executive Procurement Memo via server-side Gemini endpoint

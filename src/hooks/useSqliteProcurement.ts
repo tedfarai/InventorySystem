@@ -775,6 +775,24 @@ export function useSqliteProcurement() {
     }
   };
 
+  const handleAddBulkStockItems = async (items: StockItem[]): Promise<{ warning?: string } | void> => {
+    if (!currentUser) throw new Error('Sign in required to import stock items.');
+    if (!hasPermission(currentUser, 'createStockItems')) {
+      throw new Error('Your account does not have permission to create stock items.');
+    }
+    if (items.length === 0) return;
+
+    await sqliteBridge.addBulkStockItems(items);
+    setStockItems((prev) => [...prev, ...items]);
+    try {
+      await realtimeSyncService.saveStockBatch(items, currentUser);
+    } catch (e) {
+      await refreshAllFromSqlite();
+      const detail = e instanceof Error ? e.message : 'The sync service could not queue the imported items.';
+      return { warning: `The SQLite import succeeded, but synchronization needs attention: ${detail}` };
+    }
+  };
+
   const handleUpdateStockItemName = async (itemId: string, newName: string) => {
     if (!currentUser) throw new Error('Sign in required to update stock items.');
     if (!hasPermission(currentUser, 'editStockItems')) {
@@ -1909,6 +1927,7 @@ export function useSqliteProcurement() {
     handleUpdateManager,
     handleDeleteManager,
     handleAddNewStockItem,
+    handleAddBulkStockItems,
     handleUpdateStockItemName,
     handleUpdateStockItem,
     handleDeleteStockItem,

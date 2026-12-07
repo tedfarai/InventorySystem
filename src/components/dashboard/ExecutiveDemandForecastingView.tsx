@@ -43,7 +43,6 @@ import {
   Target,
   RotateCcw,
 } from 'lucide-react';
-import ExcelJS from 'exceljs';
 import { StockItem, MovementLogEntry, ItemCategory } from '../../types';
 import { addJsonDataToWorksheet, downloadExcelWorkbook } from '../../utils/pwaExport';
 import {
@@ -55,6 +54,7 @@ import {
   PredictedVsActualDataPoint,
 } from '../../utils/demandForecasting';
 import { useTheme } from '../../hooks/useTheme';
+import { groupMovementLogsByItem } from '../../utils/movementLogIndex';
 
 interface ExecutiveDemandForecastingViewProps {
   stockItems: StockItem[];
@@ -112,24 +112,14 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
 
   // Compute individual item forecasts for the table
   const allItemForecasts = useMemo(() => {
-    // Re-run with current model to get item-level details
-    const summary = calculateUpcomingMonthDemandForecast(stockItems, movementLogs, {
-      model: selectedModel,
-      customBufferPct: safetyBufferPct,
-      categoryFilter: 'ALL',
-    });
-    // We can extract all items by calculating for all
-    const safeStock = Array.isArray(stockItems) ? stockItems : [];
-    const safeLogs = Array.isArray(movementLogs) ? movementLogs : [];
-    
-    // We already have topRisk and topDemand, but let's build the full table from safeStock
+    const issueLogsByItem = groupMovementLogsByItem(safeLogs, (log) => log.Type === 'ISSUE');
+
     return safeStock.map((item) => {
       const currentQty = Number(item.Qty) || 0;
       const reorderLevel = Number(item.ReorderLevel) || 10;
       const unitPrice = Number(item.UnitPrice) || 2.5;
 
-      // Find logs for this item
-      const itemLogs = safeLogs.filter((l) => l.ItemID === item.ItemID && l.Type === 'ISSUE');
+      const itemLogs = issueLogsByItem.get(item.ItemID) ?? [];
       const totalPastIssues = itemLogs.reduce((acc, l) => acc + Math.abs(Number(l.Qty) || 0), 0);
       const avgMonthly = Math.max(1, Math.round((totalPastIssues / 3) * 10) / 10);
 
@@ -144,7 +134,7 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
       predicted = Math.round(predicted * (1 + safetyBufferPct / 100));
 
       const endingStock = currentQty - predicted;
-      const dailyRate = predicted / summary.daysInUpcomingMonth;
+      const dailyRate = predicted / forecastSummary.daysInUpcomingMonth;
       const runwayDays = dailyRate > 0 ? Math.floor(currentQty / dailyRate) : 999;
 
       let stockoutRisk: ItemDemandForecast['stockoutRisk'] = 'ADEQUATE';
@@ -157,7 +147,7 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
         urgencyScore = 100;
       } else if (currentQty < predicted) {
         stockoutRisk = 'DEFICIT';
-        stockoutDayEstimate = Math.max(1, Math.min(summary.daysInUpcomingMonth, Math.floor(currentQty / dailyRate)));
+        stockoutDayEstimate = Math.max(1, Math.min(forecastSummary.daysInUpcomingMonth, Math.floor(currentQty / dailyRate)));
         urgencyScore = 80 + (30 - Math.min(30, runwayDays));
       } else if (endingStock <= reorderLevel) {
         stockoutRisk = 'LOW_MARGIN';
@@ -198,7 +188,7 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
         urgencyScore,
       };
     });
-  }, [stockItems, movementLogs, selectedModel, safetyBufferPct]);
+  }, [safeStock, safeLogs, selectedModel, safetyBufferPct, forecastSummary.daysInUpcomingMonth]);
 
   // Filter items for table display
   const filteredItems = useMemo(() => {
@@ -218,7 +208,7 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
   }, [allItemForecasts, categoryFilter, riskFilter, searchQuery]);
 
   // Export forecast to Excel
-  const handleExportExcel = () => {
+  const handleExportExcel = async () => {
     const rows = filteredItems.map((f) => ({
       'Item ID': f.itemID,
       'Item Name': f.itemName,
@@ -238,14 +228,16 @@ export const ExecutiveDemandForecastingView: React.FC<ExecutiveDemandForecasting
       'Primary Dept Requester': f.topDepartment,
     }));
 
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Upcoming_Month_Forecast');
-    addJsonDataToWorksheet(worksheet, rows);
-
-    const fileName = `Paramount_Demand_Forecast_${forecastSummary.upcomingMonthKey}.xlsx`;
-    void downloadExcelWorkbook(workbook, fileName).catch((err) => {
+    try {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Upcoming_Month_Forecast');
+      addJsonDataToWorksheet(worksheet, rows);
+      const fileName = `Paramount_Demand_Forecast_${forecastSummary.upcomingMonthKey}.xlsx`;
+      await downloadExcelWorkbook(workbook, fileName);
+    } catch (err) {
       console.error('Demand forecast export failed:', err);
-    });
+    }
   };
 
   // Category Colors

@@ -1,5 +1,5 @@
-const BASE_POPOVER_Z_INDEX = 46;
-const MAX_POPOVER_Z_INDEX = 49;
+const BASE_POPOVER_Z_INDEX = 1000;
+const MAX_POPOVER_Z_INDEX = 1010;
 
 type PopoverActivationListener = (activeId: string | null) => void;
 

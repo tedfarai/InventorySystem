@@ -72,3 +72,5 @@
    - Automatic batch closure and success confirmations upon final item reconciliation.
 6. **Role-Based Access Control (RBAC)**: Superior Admin (ADM001), Store Clerks, and Department Approver profiles.
 7. **100% Offline Testing**: Works seamlessly with airplane mode or offline networks.
+8. **Bulk Stock CSV Import**: The Simulator validates required stock columns, category codes, quantities, and duplicate item IDs before committing the full batch transactionally to SQLite; invalid rows prevent the commit.
+9. **Executive Demand Prediction**: The Executive Dashboard uses up to 180 days of issue and negative-adjustment movement history to estimate daily consumption, forecast future demand, and suggest reorder dates using the configured supplier lead time.

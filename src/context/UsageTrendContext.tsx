@@ -3,7 +3,7 @@ import { MovementLogEntry, StockItem } from '../types';
 import { calculateUsageTrends, UsageTrend } from '../utils/usageTrend';
 
 interface UsageTrendContextValue {
-  getUsageTrend: (itemId: string, currentStock: number) => UsageTrend;
+  getUsageTrend: (itemId: string, currentStock: number, lookbackDays?: number) => UsageTrend;
 }
 
 const EMPTY_TREND: UsageTrend = {
@@ -32,23 +32,35 @@ export const UsageTrendProvider: React.FC<{
     () => calculateUsageTrends(Array.isArray(movementLogs) ? movementLogs : []),
     [movementLogs]
   );
+  const sixMonthTrends = useMemo(
+    () => calculateUsageTrends(Array.isArray(movementLogs) ? movementLogs : [], { lookbackDays: 180 }),
+    [movementLogs]
+  );
 
   const value = useMemo<UsageTrendContextValue>(
     () => ({
-      getUsageTrend: (itemId, currentStock) => {
-        const trend = trends.get(itemId) ?? EMPTY_TREND;
+      getUsageTrend: (itemId, currentStock, lookbackDays) => {
+        const source = lookbackDays === 180 ? sixMonthTrends : trends;
+        const trend = source.get(itemId) ?? EMPTY_TREND;
         return {
           ...trend,
           projectedStockAfter30Days: Math.max(0, currentStock - trend.projectedNetUsage30Days),
         };
       },
     }),
-    [trends]
+    [trends, sixMonthTrends]
   );
 
   return <UsageTrendContext.Provider value={value}>{children}</UsageTrendContext.Provider>;
 };
 
-export function useStockUsageTrend(item: Pick<StockItem, 'ItemID' | 'Qty'>): UsageTrend {
-  return useContext(UsageTrendContext).getUsageTrend(item.ItemID, Number(item.Qty) || 0);
+export function useStockUsageTrend(
+  item: Pick<StockItem, 'ItemID' | 'Qty'>,
+  lookbackDays?: number
+): UsageTrend {
+  return useContext(UsageTrendContext).getUsageTrend(
+    item.ItemID,
+    Number(item.Qty) || 0,
+    lookbackDays
+  );
 }

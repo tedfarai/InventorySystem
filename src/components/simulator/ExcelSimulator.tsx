@@ -46,6 +46,7 @@ import {
   ItemCategory,
 } from '../../types';
 import { searchStockItems } from '../../utils/searchEngine';
+import { groupMovementLogsByItem } from '../../utils/movementLogIndex';
 import { MasterStockSheetSkeleton } from '../common/SkeletonLoader';
 import { MovementQtyDisplay } from '../common/MovementQtyDisplay';
 import { LoginDialog } from './LoginDialog';
@@ -96,6 +97,7 @@ import {
 
 const ReorderReportModal = React.lazy(() => import('./ReorderReportModal').then((module) => ({ default: module.ReorderReportModal })));
 const PurchaseRequisitionModal = React.lazy(() => import('./PurchaseRequisitionModal').then((module) => ({ default: module.PurchaseRequisitionModal })));
+const BulkStockImportWizard = React.lazy(() => import('./BulkStockImportWizard').then((module) => ({ default: module.BulkStockImportWizard })));
 
 interface ExcelSimulatorProps {
   masterFolderPath: string;
@@ -140,6 +142,7 @@ interface ExcelSimulatorProps {
     options?: { slipPrefix?: 'SLIP' | 'SIV'; customRef?: string; voucherTitle?: string }
   ) => Promise<IssuedDocument> | IssuedDocument;
   onAddNewStockItem: (item: StockItem) => void;
+  onAddBulkStockItems: (items: StockItem[]) => Promise<void>;
   onUpdateStockItemName: (itemId: string, newName: string) => void;
   onUpdateStockItem?: (updatedItem: StockItem) => void;
   onDeleteStockItem?: (itemId: string) => void;
@@ -199,6 +202,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   onSaveAdjustment,
   onExecuteIssue,
   onAddNewStockItem,
+  onAddBulkStockItems,
   onUpdateStockItemName,
   onUpdateStockItem,
   onDeleteStockItem,
@@ -300,6 +304,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
 
   // Master Folder & Movement Log Document Viewer State
   const [showFolderConfigModal, setShowFolderConfigModal] = useState(false);
+  const [showStockImportWizard, setShowStockImportWizard] = useState(false);
   const [selectedMovementDoc, setSelectedMovementDoc] = useState<DisplayableDocument | null>(null);
   const [selectedMovementPdfFile, setSelectedMovementPdfFile] = useState<VoucherPdfFile | null>(null);
   const [movementSearchQuery, setMovementSearchQuery] = useState('');
@@ -315,6 +320,12 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
 
   // Expandable Master Stock Rows State
   const [expandedRowIds, setExpandedRowIds] = useState<Set<string>>(new Set());
+
+  const movementLogsByItem = React.useMemo(() => {
+    const grouped = groupMovementLogsByItem(safeMovementLogs);
+    grouped.forEach((logs) => logs.sort((a, b) => (b.Timestamp > a.Timestamp ? 1 : -1)));
+    return grouped;
+  }, [safeMovementLogs]);
 
   const handleToggleExpandRow = (itemId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
@@ -352,9 +363,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const getItemHistoryLogs = (itemId: string): MovementLogEntry[] => {
-    return safeMovementLogs
-      .filter((l) => l.ItemID === itemId)
-      .sort((a, b) => (b.Timestamp > a.Timestamp ? 1 : -1));
+    return movementLogsByItem.get(itemId) ?? [];
   };
 
   const handleRowContextMenu = (e: React.MouseEvent, item: StockItem) => {
@@ -1393,22 +1402,23 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     });
   };
 
-  const filteredMovementLogs = safeMovementLogs.filter((log) => {
-    if (!log) return false;
-    const matchesType =
-      movementTypeFilter === 'ALL' || log.Type === movementTypeFilter;
+  const filteredMovementLogs = React.useMemo(() => {
     const query = movementSearchQuery.toLowerCase();
-    const matchesQuery =
-      !query ||
-      (log.ItemName && log.ItemName.toLowerCase().includes(query)) ||
-      (log.ItemID && log.ItemID.toLowerCase().includes(query)) ||
-      (log.DeptName && log.DeptName.toLowerCase().includes(query)) ||
-      (log.DeptID && log.DeptID.toLowerCase().includes(query)) ||
-      (log.IssuerID && log.IssuerID.toLowerCase().includes(query)) ||
-      (log.DocumentRef && log.DocumentRef.toLowerCase().includes(query)) ||
-      (log.DiscrepancyReason && log.DiscrepancyReason.toLowerCase().includes(query));
-    return matchesType && matchesQuery;
-  });
+    return safeMovementLogs.filter((log) => {
+      if (!log) return false;
+      const matchesType = movementTypeFilter === 'ALL' || log.Type === movementTypeFilter;
+      const matchesQuery =
+        !query ||
+        (log.ItemName && log.ItemName.toLowerCase().includes(query)) ||
+        (log.ItemID && log.ItemID.toLowerCase().includes(query)) ||
+        (log.DeptName && log.DeptName.toLowerCase().includes(query)) ||
+        (log.DeptID && log.DeptID.toLowerCase().includes(query)) ||
+        (log.IssuerID && log.IssuerID.toLowerCase().includes(query)) ||
+        (log.DocumentRef && log.DocumentRef.toLowerCase().includes(query)) ||
+        (log.DiscrepancyReason && log.DiscrepancyReason.toLowerCase().includes(query));
+      return matchesType && matchesQuery;
+    });
+  }, [safeMovementLogs, movementTypeFilter, movementSearchQuery]);
 
   // Count pending stock adjustment requests
   const pendingRequestsCount = safeAdjustmentRequests.filter((r) => r?.status === 'PENDING').length;
@@ -1558,6 +1568,18 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
             </div>
 
             <div className="flex items-center gap-2 ml-auto">
+              {canCreateStock && (
+                <button
+                  type="button"
+                  id="btn-bulk-stock-import"
+                  onClick={() => setShowStockImportWizard(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60 transition cursor-pointer whitespace-nowrap shrink-0"
+                  title="Validate and import stock items from a CSV file"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Import CSV</span>
+                </button>
+              )}
               {belowSafetyThresholdCount > 0 && isLowStockOverlayDismissed && (
                 <button
                   id="btn-reopen-low-stock-overlay"
@@ -2926,6 +2948,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
           document={{ type: 'ISSUE', data: activeDocForPreview }}
           pdfFile={activeDocPdfFile || undefined}
           currentUser={currentUser}
+          zIndex="z-[1002]"
           onClose={() => {
             if (activeDocPdfFile) URL.revokeObjectURL(activeDocPdfFile.url);
             setActiveDocPdfFile(null);
@@ -3057,6 +3080,16 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         />
       )}
 
+      {showStockImportWizard && (
+        <React.Suspense fallback={null}>
+          <BulkStockImportWizard
+            existingItems={safeStockItems}
+            onImport={onAddBulkStockItems}
+            onClose={() => setShowStockImportWizard(false)}
+          />
+        </React.Suspense>
+      )}
+
       {/* Bulk Batch Property Update Modal */}
       {showBatchUpdateModal && (
         <BulkBatchUpdateModal
@@ -3127,7 +3160,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
           document={selectedMovementDoc}
           pdfFile={selectedMovementPdfFile || undefined}
           currentUser={currentUser}
-          zIndex="z-[70]"
+          zIndex="z-[1002]"
           onClose={() => {
             if (selectedMovementPdfFile) URL.revokeObjectURL(selectedMovementPdfFile.url);
             setSelectedMovementPdfFile(null);
