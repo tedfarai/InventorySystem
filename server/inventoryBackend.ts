@@ -1,6 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import initSqlJs from 'sql.js';
 import type { Database, SqlJsStatic } from 'sql.js';
@@ -34,6 +35,17 @@ import {
 const scrypt = promisify(scryptCallback);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const PASSWORD_MIN_LENGTH = 12;
+const SERVER_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
+
+export function resolveInventoryDatabasePath(
+  configuredPath = process.env.INVENTORY_DB_PATH,
+  serverDirectory = SERVER_DIRECTORY
+): string {
+  const configured = configuredPath?.trim();
+  return configured
+    ? path.resolve(configured)
+    : path.resolve(serverDirectory, '..', 'data', 'inventory.sqlite');
+}
 
 export interface InventoryState {
   stockItems: StockItem[];
@@ -134,7 +146,7 @@ export class InventoryBackend {
     this.databasePath = databasePath;
   }
 
-  static async open(databasePath = process.env.INVENTORY_DB_PATH || path.resolve('data', 'inventory.sqlite')): Promise<InventoryBackend> {
+  static async open(databasePath = resolveInventoryDatabasePath()): Promise<InventoryBackend> {
     const backend = new InventoryBackend(path.resolve(databasePath));
     await backend.initialize();
     return backend;

@@ -1,11 +1,11 @@
 # Inventory server setup
 
-The Express server requires a first administrator to be provisioned through environment variables. For local development, copy `.env.example` to `.env` and set `INITIAL_ADMIN_PASSWORD` to a unique password of at least 12 characters before the first start. Keep `.env` private; it is ignored by Git. Never commit the password or put it in a client-side variable. The server refuses to start without an initial administrator password when no account exists.
+On a new database, open the app and complete the one-time Superior Admin setup screen. The account and password are stored in the server SQLite database; restarting the server with the same database does not ask you to set it up again. Keep the password private and never put it in a client-side variable.
 
-For hosted deployments, provide `INITIAL_ADMIN_PASSWORD` through the platform's secret manager instead of a checked-in file. The value is only used when initializing a database that has no accounts; changing it later does not reset an existing admin password. After first login, change the bootstrap password and remove the initialization secret from the runtime environment.
+For unattended provisioning, `INITIAL_ADMIN_PASSWORD` can create the first account when the database is empty. Provide it through the platform's secret manager, not a checked-in file. It is only used for an empty database; changing it later does not reset an existing password. Remove the initialization secret after the account is created.
 
 Optional values are `INITIAL_ADMIN_ID` (defaults to `ADM001`), `INITIAL_ADMIN_NAME` (defaults to `Rachel Pickard`), and `INITIAL_ADMIN_ROLE` (defaults to `Procurement Manager`).
 
-The SQLite database is stored at `data/inventory.sqlite` by default. Set `INVENTORY_DB_PATH` to a durable writable path in hosted deployments and back up that file using the hosting platform's persistent storage/backup facilities. The app does not ship with default user passwords or migrate local browser accounts into server accounts.
+The default SQLite database is stored at `data/inventory.sqlite` relative to the application, independent of the directory used to launch the server. Set `INVENTORY_DB_PATH` to a **durable writable path** on a persistent volume in hosted deployments: container filesystems may be discarded on restart or redeployment, which loses the database and makes first-time setup appear again. Back up the database using the hosting platform's persistent storage/backup facilities. Production startup warns when `INVENTORY_DB_PATH` is unset. The app does not ship with default user passwords or migrate local browser accounts into server accounts.
 
 After signing in as the superior administrator, use the inventory import workflow to seed existing inventory. Server-side session cookies are HTTP-only and secure in production; serve the app over HTTPS and do not expose the database file or initialization environment variables to the client.

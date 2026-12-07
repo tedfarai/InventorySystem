@@ -201,6 +201,11 @@ function sanitizeCategoryPayload(raw: unknown): SanitizedCategoryPayload | null 
 }
 
 async function startServer() {
+  if (process.env.NODE_ENV === 'production' && !process.env.INVENTORY_DB_PATH?.trim()) {
+    console.warn(
+      '[InventoryBackend] INVENTORY_DB_PATH is not configured. The database uses the application data directory; configure a persistent volume path to preserve accounts across redeployments.'
+    );
+  }
   const inventory = await InventoryBackend.open();
   const app = express();
   app.set('trust proxy', 1);
