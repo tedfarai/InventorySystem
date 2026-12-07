@@ -40,6 +40,7 @@ import { ExecutiveAiInsightsPanel } from './ExecutiveAiInsightsPanel';
 import { ExecutiveDemandForecastingView } from './ExecutiveDemandForecastingView';
 import { ExecutiveLinearForecastTab } from './ExecutiveLinearForecastTab';
 import { ExecutiveAiCategoryReorderView } from './ExecutiveAiCategoryReorderView';
+import { DemandPredictionTab } from './DemandPredictionTab';
 import { SupplierPriceCostPanel } from './SupplierPriceCostPanel';
 import { PredictiveReorderModule } from './PredictiveReorderModule';
 import {
@@ -133,7 +134,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
   onOpenMovementDoc,
   onSelectItemForReorder,
 }) => {
-  const [dashboardViewMode, setDashboardViewMode] = useState<'overview' | 'forecasting' | 'forecast' | 'aiReorder'>(
+  const [dashboardViewMode, setDashboardViewMode] = useState<'overview' | 'forecasting' | 'forecast' | 'aiReorder' | 'demandPrediction'>(
     initialViewMode
   );
   const [currencyMode, setCurrencyMode] = useState<DashboardCurrencyMode>(() => {
@@ -337,6 +338,19 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
             <CalendarClock className={`w-4 h-4 ${dashboardViewMode === 'aiReorder' ? 'text-white' : 'text-emerald-600 dark:text-emerald-400'}`} />
             <span>AI Reorder Dates</span>
           </button>
+          <button
+            type="button"
+            id="dashboard-tab-demand-prediction"
+            onClick={() => setDashboardViewMode('demandPrediction')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
+              dashboardViewMode === 'demandPrediction'
+                ? 'bg-teal-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <TrendingUp className={`w-4 h-4 ${dashboardViewMode === 'demandPrediction' ? 'text-white' : 'text-teal-600 dark:text-teal-400'}`} />
+            <span>Demand Prediction</span>
+          </button>
         </div>
 
         {dashboardViewMode !== 'overview' && (
@@ -352,7 +366,13 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
         )}
       </div>
 
-      {dashboardViewMode === 'aiReorder' ? (
+      {dashboardViewMode === 'demandPrediction' ? (
+        <DemandPredictionTab
+          stockItems={safeStock}
+          movementLogs={safeLogs}
+          onSelectItemForReorder={onSelectItemForReorder}
+        />
+      ) : dashboardViewMode === 'aiReorder' ? (
         <ExecutiveAiCategoryReorderView
           stockItems={safeStock}
           movementLogs={safeLogs}

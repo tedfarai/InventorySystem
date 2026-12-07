@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import ExcelJS from 'exceljs';
 import {
   AlertTriangle,
   ArrowDownToLine,
@@ -255,7 +254,7 @@ export const PredictiveReorderModule: React.FC<PredictiveReorderModuleProps> = (
 
   const displayedItems = showAllRows ? filteredItems : filteredItems.slice(0, 12);
 
-  const handleExportSchedule = () => {
+  const handleExportSchedule = async () => {
     const rows = filteredItems.map((item) => ({
       'Item ID': item.itemID,
       'Item Name': item.itemName,
@@ -278,13 +277,16 @@ export const PredictiveReorderModule: React.FC<PredictiveReorderModuleProps> = (
       Notes: item.reasonSummary,
     }));
 
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet('Predictive_Reorder_Runway');
-    addJsonDataToWorksheet(worksheet, rows);
-    const fileName = `Paramount_Predictive_Reorder_${todayIso}.xlsx`;
-    void downloadExcelWorkbook(workbook, fileName).catch((err) => {
+    try {
+      const { default: ExcelJS } = await import('exceljs');
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet('Predictive_Reorder_Runway');
+      addJsonDataToWorksheet(worksheet, rows);
+      const fileName = `Paramount_Predictive_Reorder_${todayIso}.xlsx`;
+      await downloadExcelWorkbook(workbook, fileName);
+    } catch (err) {
       console.error('Predictive reorder export failed:', err);
-    });
+    }
   };
 
   const handleTriggerReorder = (item: PredictiveReorderItem) => {

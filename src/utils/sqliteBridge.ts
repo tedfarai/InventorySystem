@@ -1030,6 +1030,99 @@ class SqliteBridge {
     this.persistFallback();
   }
 
+  public async addBulkStockItems(items: StockItem[]): Promise<void> {
+    if (items.length === 0) return;
+
+    const incomingIds = new Set<string>();
+    for (const item of items) {
+      const itemId = String(item?.ItemID || '').trim();
+      const normalizedId = itemId.toLowerCase();
+      if (!itemId) throw new Error('Every imported stock item must have an ItemID.');
+      if (incomingIds.has(normalizedId)) throw new Error(`Duplicate ItemID in import: ${itemId}.`);
+      incomingIds.add(normalizedId);
+    }
+
+    const db = await this.getDb();
+    if (db) {
+      const currentIds = db.exec('SELECT item_id FROM master_stock;')[0]?.values ?? [];
+      const existingIds = new Set(currentIds.map((row) => String(row[0]).trim().toLowerCase()));
+      const duplicateId = items.find((item) => existingIds.has(item.ItemID.trim().toLowerCase()));
+      if (duplicateId) throw new Error(`ItemID ${duplicateId.ItemID} already exists in stock.`);
+
+      const statement = db.prepare(
+        'INSERT INTO master_stock (item_id, item_name, category, qty, reorder_level, unit, SupplierName, last_supplier, last_received_date, description, unit_price, currency, base_currency, normalized_unit_price, total_value, normalized_total_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);'
+      );
+      db.run('BEGIN IMMEDIATE TRANSACTION;');
+      try {
+        for (const item of items) {
+          const supplier = item.SupplierName || item.LastSupplier || null;
+          const price = item.UnitPrice && item.UnitPrice > 0 ? item.UnitPrice : 0;
+          const currency = item.Currency || 'USD';
+          const baseCurrency = item.BaseCurrency || 'USD';
+          const pricing = normalizePriceAndValue(price, item.Qty, currency, baseCurrency, getExchangeRate());
+          statement.run([
+            item.ItemID,
+            item.ItemName,
+            item.Category,
+            item.Qty,
+            item.ReorderLevel,
+            item.Unit,
+            supplier,
+            supplier,
+            item.LastReceivedDate || null,
+            item.Description || null,
+            price,
+            currency,
+            baseCurrency,
+            pricing.normalizedUnitPrice,
+            pricing.totalValue,
+            pricing.normalizedTotalValue,
+          ]);
+          statement.reset();
+        }
+        db.run('COMMIT;');
+        this.persistDb();
+      } catch (error) {
+        db.run('ROLLBACK;');
+        throw error;
+      } finally {
+        statement.free();
+      }
+      return;
+    }
+
+    this.initFallbackStore();
+    const existingIds = new Set(
+      this.fallbackStore!.stock.map((item) => item.ItemID.trim().toLowerCase())
+    );
+    const duplicateId = items.find((item) => existingIds.has(item.ItemID.trim().toLowerCase()));
+    if (duplicateId) throw new Error(`ItemID ${duplicateId.ItemID} already exists in stock.`);
+
+    const rate = getExchangeRate();
+    const enrichedItems = items.map((item) => {
+      const supplier = item.SupplierName || item.LastSupplier;
+      const baseCurrency = item.BaseCurrency || 'USD';
+      const pricing = normalizePriceAndValue(
+        item.UnitPrice || 0,
+        item.Qty,
+        item.Currency || 'USD',
+        baseCurrency,
+        rate
+      );
+      return {
+        ...item,
+        SupplierName: supplier,
+        LastSupplier: supplier,
+        BaseCurrency: baseCurrency,
+        NormalizedUnitPrice: pricing.normalizedUnitPrice,
+        TotalValue: pricing.totalValue,
+        NormalizedTotalValue: pricing.normalizedTotalValue,
+      };
+    });
+    this.fallbackStore!.stock.push(...enrichedItems);
+    this.persistFallback();
+  }
+
   public async updateStockItem(item: StockItem): Promise<void> {
     const db = await this.getDb();
     const supp = item.SupplierName || item.LastSupplier || null;

@@ -273,6 +273,7 @@ function AppContent() {
     handleUpdateManager,
     handleDeleteManager,
     handleAddNewStockItem,
+    handleAddBulkStockItems,
     handleUpdateStockItemName,
     handleUpdateStockItem,
     handleDeleteStockItem,
@@ -423,6 +424,20 @@ function AppContent() {
       showToast(`Stock Item Created: ${item.ItemName}`, 'success', `Assigned code ${item.ItemID} to ${item.Category}`);
     } catch (e: any) {
       showToast('Item Creation Failed', 'error', e?.message || 'Database validation failed');
+    }
+  };
+
+  const handleAddBulkStockItemsWithToast = async (items: StockItem[]) => {
+    try {
+      const result = await handleAddBulkStockItems(items);
+      if (result && result.warning) {
+        showToast('Stock Import Saved Locally', 'warning', `${items.length} items were committed to SQLite. ${result.warning}`);
+      } else {
+        showToast('Stock Import Complete', 'success', `${items.length} stock items were added to the master inventory.`);
+      }
+    } catch (e: any) {
+      showToast('Stock Import Failed', 'error', e?.message || 'The stock import could not be committed.');
+      throw e;
     }
   };
 
@@ -816,6 +831,7 @@ function AppContent() {
               onSaveAdjustment={handleSaveAdjustment}
               onExecuteIssue={handleExecuteIssue}
               onAddNewStockItem={handleAddNewStockItemWithToast}
+              onAddBulkStockItems={handleAddBulkStockItemsWithToast}
               onUpdateStockItemName={handleUpdateStockItemName}
               onUpdateStockItem={handleUpdateStockItemWithToast}
               onDeleteStockItem={handleDeleteStockItemWithToast}
@@ -886,6 +902,7 @@ function AppContent() {
               <DocumentViewerModal
                 document={selectedAuditMovementDoc}
                 currentUser={currentUser}
+                zIndex="z-[1002]"
                 onClose={() => setSelectedAuditMovementDoc(null)}
               />
             </Suspense>

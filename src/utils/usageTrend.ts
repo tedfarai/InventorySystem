@@ -17,12 +17,25 @@ interface DatedMovement {
   receipts: number;
 }
 
+export interface UsageTrendOptions {
+  lookbackDays?: number;
+  referenceDate?: Date;
+}
+
 const parseMovementDate = (timestamp: string): number | null => {
   const parsed = Date.parse(timestamp);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export function calculateUsageTrends(movementLogs: MovementLogEntry[]): Map<string, UsageTrend> {
+export function calculateUsageTrends(
+  movementLogs: MovementLogEntry[],
+  options: UsageTrendOptions = {}
+): Map<string, UsageTrend> {
+  const lookbackDays = Number(options.lookbackDays);
+  const hasLookback = Number.isFinite(lookbackDays) && lookbackDays > 0;
+  const requestedReferenceTime = options.referenceDate?.getTime();
+  const referenceTime = Number.isFinite(requestedReferenceTime) ? requestedReferenceTime! : Date.now();
+  const windowStart = hasLookback ? referenceTime - lookbackDays * 86_400_000 : null;
   const totals = new Map<
     string,
     {
@@ -36,6 +49,13 @@ export function calculateUsageTrends(movementLogs: MovementLogEntry[]): Map<stri
 
   movementLogs.forEach((log) => {
     if (!log?.ItemID || !Number.isFinite(Number(log.Qty))) return;
+    const timestamp = parseMovementDate(log.Timestamp);
+    if (
+      hasLookback &&
+      (timestamp === null || timestamp < windowStart! || timestamp > referenceTime)
+    ) {
+      return;
+    }
     const entry = totals.get(log.ItemID) ?? {
       usage: 0,
       receipts: 0,
@@ -58,7 +78,6 @@ export function calculateUsageTrends(movementLogs: MovementLogEntry[]): Map<stri
     entry.usage += usage;
     entry.receipts += receipts;
 
-    const timestamp = parseMovementDate(log.Timestamp);
     if (timestamp !== null) {
       entry.firstDate = entry.firstDate === null ? timestamp : Math.min(entry.firstDate, timestamp);
       entry.lastDate = entry.lastDate === null ? timestamp : Math.max(entry.lastDate, timestamp);
@@ -73,7 +92,7 @@ export function calculateUsageTrends(movementLogs: MovementLogEntry[]): Map<stri
       entry.firstDate !== null && entry.lastDate !== null
         ? Math.max(1, (entry.lastDate - entry.firstDate) / 86_400_000 + 1)
         : 1;
-    const periodDays = Math.max(30, observedDays);
+    const periodDays = hasLookback ? lookbackDays : Math.max(30, observedDays);
     const averageDailyUsage = entry.usage / periodDays;
     const recentStart = entry.lastDate === null ? null : entry.lastDate - 30 * 86_400_000;
     const previousStart = entry.lastDate === null ? null : entry.lastDate - 60 * 86_400_000;
