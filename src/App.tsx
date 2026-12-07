@@ -13,7 +13,7 @@ const DocumentViewerModal = lazy(() => import('./components/simulator/DocumentVi
 import type { DisplayableDocument } from './components/simulator/DocumentViewerModal';
 import { MovementLogEntry, IssuedDocument, ReceivedDocument, AdjustmentDocument, StockItem } from './types';
 import { useSqliteProcurement } from './hooks/useSqliteProcurement';
-import { Database, Loader2, Sparkles, RefreshCw, X } from 'lucide-react';
+import { Database, Loader2, Sparkles, RefreshCw } from 'lucide-react';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 const KeyboardShortcutsModal = lazy(() => import('./components/common/KeyboardShortcutsModal').then((module) => ({ default: module.KeyboardShortcutsModal })));
@@ -23,7 +23,7 @@ import { usePushNotifications } from './hooks/usePushNotifications';
 import { PWAInstallButton } from './components/pwa/PWAInstallButton';
 const CrossPlatformInstallModal = lazy(() => import('./components/pwa/CrossPlatformInstallModal').then((module) => ({ default: module.CrossPlatformInstallModal })));
 const SharedDocumentVaultModal = lazy(() => import('./components/collaboration/SharedDocumentVaultModal').then((module) => ({ default: module.SharedDocumentVaultModal })));
-import { LandingLoginPage } from './components/layout/LandingLoginPage';
+import { LoginPortalModal } from './components/auth/LoginPortalModal';
 import { StickyTopHeader } from './components/layout/StickyTopHeader';
 import { SidebarAccordionNav, SidebarAction } from './components/layout/SidebarAccordionNav';
 const AccountDetailsModal = lazy(() => import('./components/auth/AccountDetailsModal').then((module) => ({ default: module.AccountDetailsModal })));
@@ -793,6 +793,10 @@ function AppContent() {
           onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
           currentUser={currentUser}
           onOpenLogin={() => setIsLoginModalOpen(true)}
+          onLogout={() => {
+            void handleLogout();
+          }}
+          onOpenAccountDetails={() => setIsAccountModalOpen(true)}
           theme={theme}
           onToggleTheme={handleToggleTheme}
           isOffline={isOffline}
@@ -1065,59 +1069,45 @@ function AppContent() {
           )}
         </AnimatePresence>
 
-        {/* Interactive Login Modal Portal */}
-        {isLoginModalOpen && (
-          <div
-            id="modal-login-portal-backdrop"
-            className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-slate-950/50 overflow-y-auto"
-          >
-            <div className="relative w-full max-w-5xl my-auto">
-              <button
-                id="btn-close-login-modal"
-                onClick={() => setIsLoginModalOpen(false)}
-                className="absolute -top-3 -right-3 sm:top-2 sm:right-2 z-50 p-2 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-white transition cursor-pointer border border-slate-700 shadow-lg"
-                title="Close and return to Read-Only Master Stock Sheet"
-                aria-label="Close Login Modal"
-              >
-                <X className="w-5 h-5" />
-              </button>
-              <div className="rounded-2xl overflow-hidden shadow-2xl border border-slate-700/80 bg-slate-950">
-                <LandingLoginPage
-                  admins={admins}
-                  needsInitialSetup={needsInitialSetup}
-                  onSuccess={async (admin, password) => {
-                    const authenticatedUser = await authApi.login(admin.IssuerID, password);
-                    realtimeSyncService.setAuthenticated(true);
-                    setCurrentUser(authenticatedUser);
-                    await refreshAllFromSqlite();
-                    setIsLoginModalOpen(false);
-                    showToast(`Welcome, ${authenticatedUser.IssuerName}`, 'success', `Authenticated as ${authenticatedUser.Role}`);
-                  }}
-                  onSetupInitialAdmin={async ({ issuerName, role, password }) => {
-                    const createdUser = await authApi.setupInitialAdmin({
-                      issuerId: 'ADM001',
-                      issuerName,
-                      role,
-                      password,
-                    });
-                    realtimeSyncService.setAuthenticated(true);
-                    setCurrentUser(createdUser);
-                    await refreshAllFromSqlite();
-                    setIsLoginModalOpen(false);
-                    showToast(
-                      `Welcome, ${createdUser.IssuerName}`,
-                      'success',
-                      `Superior Administrator (${createdUser.IssuerID}) provisioned`
-                    );
-                  }}
-                  isOffline={isOffline}
-                  onOpenInstallModal={() => setIsInstallModalOpen(true)}
-                  isInstallable={isInstallable}
-                />
-              </div>
-            </div>
-          </div>
-        )}
+        {/* Interactive Login Modal Portal (Centered 70% × 94% Draggable & Resizable Desktop Window) */}
+        <LoginPortalModal
+          isOpen={isLoginModalOpen}
+          onClose={() => setIsLoginModalOpen(false)}
+          admins={admins}
+          needsInitialSetup={needsInitialSetup}
+          onSuccess={async (admin, password) => {
+            const authenticatedUser = await authApi.login(admin.IssuerID, password);
+            realtimeSyncService.setAuthenticated(true);
+            setCurrentUser(authenticatedUser);
+            await refreshAllFromSqlite();
+            setIsLoginModalOpen(false);
+            showToast(
+              `Welcome, ${authenticatedUser.IssuerName}`,
+              'success',
+              `Authenticated as ${authenticatedUser.Role}`
+            );
+          }}
+          onSetupInitialAdmin={async ({ issuerName, role, password }) => {
+            const createdUser = await authApi.setupInitialAdmin({
+              issuerId: 'ADM001',
+              issuerName,
+              role,
+              password,
+            });
+            realtimeSyncService.setAuthenticated(true);
+            setCurrentUser(createdUser);
+            await refreshAllFromSqlite();
+            setIsLoginModalOpen(false);
+            showToast(
+              `Welcome, ${createdUser.IssuerName}`,
+              'success',
+              `Superior Administrator (${createdUser.IssuerID}) provisioned`
+            );
+          }}
+          isOffline={isOffline}
+          onOpenInstallModal={() => setIsInstallModalOpen(true)}
+          isInstallable={isInstallable}
+        />
       </div>
     </DesktopWindowFrame>
     </UsageTrendProvider>

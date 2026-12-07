@@ -33,6 +33,7 @@ interface LandingLoginPageProps {
   isOffline?: boolean;
   onOpenInstallModal?: () => void;
   isInstallable?: boolean;
+  embeddedInModal?: boolean;
 }
 
 export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
@@ -43,6 +44,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   isOffline = false,
   onOpenInstallModal,
   isInstallable = false,
+  embeddedInModal = false,
 }) => {
   const [selectedAdmin, setSelectedAdmin] = useState<AdminUser | null>(null);
   const [directIssuerId, setDirectIssuerId] = useState('ADM001');
@@ -191,32 +193,52 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_25%),radial-gradient(circle_at_bottom_right,_rgba(22,101,52,0.16),_transparent_30%),linear-gradient(180deg,#030d0a_0%,#071a14_22%,#0a1512_100%)] text-slate-100 transition-colors duration-200">
+    <div
+      className={`${
+        embeddedInModal ? 'min-h-full flex-1' : 'min-h-screen'
+      } flex flex-col bg-[radial-gradient(circle_at_top,_rgba(16,185,129,0.18),_transparent_28%),radial-gradient(circle_at_bottom_right,_rgba(22,101,52,0.16),_transparent_30%),linear-gradient(180deg,#030d0a_0%,#071a14_25%,#0a1512_100%)] text-slate-100 transition-colors duration-200`}
+    >
       {/* Top Brand Header */}
-      <header className="sticky top-0 z-30 border-b border-emerald-500/20 bg-[#071b15]/85 backdrop-blur-2xl shadow-[0_10px_40px_-18px_rgba(16,185,129,0.4)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-18 flex items-center justify-between">
-          <div className="flex items-center space-x-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-400 via-emerald-500 to-green-700 flex items-center justify-center shadow-[0_10px_30px_rgba(16,185,129,0.35)] ring-1 ring-emerald-300/30 shrink-0">
-              <Package className="w-5 h-5 text-white" />
+      <header
+        className={`${
+          embeddedInModal ? 'relative' : 'sticky top-0 z-30'
+        } border-b border-emerald-500/20 bg-[#071b15]/85 backdrop-blur-2xl shadow-[0_10px_40px_-18px_rgba(16,185,129,0.4)] shrink-0`}
+      >
+        <div
+          className={`max-w-7xl mx-auto px-4 sm:px-6 ${
+            embeddedInModal ? 'py-2.5' : 'h-18'
+          } flex items-center justify-between gap-3`}
+        >
+          <div className="flex items-center space-x-3 min-w-0">
+            <div
+              className={`${
+                embeddedInModal ? 'w-9 h-9 rounded-xl' : 'w-11 h-11 rounded-2xl'
+              } bg-gradient-to-br from-emerald-400 via-emerald-500 to-green-700 flex items-center justify-center shadow-[0_10px_30px_rgba(16,185,129,0.35)] ring-1 ring-emerald-300/30 shrink-0`}
+            >
+              <Package className={embeddedInModal ? 'w-4 h-4 text-white' : 'w-5 h-5 text-white'} />
             </div>
-            <div>
-              <h1 className="text-lg sm:text-xl font-black tracking-[-0.04em] text-white leading-none">
+            <div className="min-w-0">
+              <h1
+                className={`${
+                  embeddedInModal ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+                } font-black tracking-[-0.04em] text-white leading-none truncate`}
+              >
                 Paramount Exports
               </h1>
-              <p className="text-[10px] sm:text-[11px] text-emerald-200/80 font-semibold tracking-[0.18em] uppercase">
+              <p className="text-[10px] sm:text-[11px] text-emerald-200/80 font-semibold tracking-[0.16em] uppercase truncate">
                 Stationery &amp; Cleaning Inventory
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-3">
-            <OfflineStatusBadge isOffline={isOffline} showStorageIndicator={true} />
+          <div className="flex items-center space-x-2.5 shrink-0">
+            <OfflineStatusBadge isOffline={isOffline} showStorageIndicator={!embeddedInModal} />
             {isInstallable && onOpenInstallModal && (
               <button
                 id="btn-login-install-pwa"
                 type="button"
                 onClick={onOpenInstallModal}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 text-[11px] font-bold text-emerald-100 bg-emerald-500/12 border border-emerald-400/30 rounded-xl hover:bg-emerald-500/18 cursor-pointer transition whitespace-nowrap shadow-[0_0_0_1px_rgba(16,185,129,0.15)]"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-bold text-emerald-100 bg-emerald-500/12 border border-emerald-400/30 rounded-xl hover:bg-emerald-500/18 cursor-pointer transition whitespace-nowrap shadow-[0_0_0_1px_rgba(16,185,129,0.15)]"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 <span>Install PWA</span>
@@ -226,8 +248,8 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
         </div>
       </header>
 
-      {/* PWA In-App Install Floating Banner */}
-      {isInstallable && onOpenInstallModal && showInstallBanner && (
+      {/* PWA In-App Install Floating Banner (Standalone view only) */}
+      {!embeddedInModal && isInstallable && onOpenInstallModal && showInstallBanner && (
         <aside
           id="pwa-install-banner-login"
           className="pwa-install-banner fixed bottom-4 left-4 right-4 z-40 mx-auto flex max-w-2xl items-center gap-4 rounded-2xl p-4 shadow-2xl bg-white dark:bg-slate-900 border border-emerald-500/30"
@@ -264,11 +286,21 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       )}
 
       {/* Main Content Area */}
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10 flex flex-col justify-center">
-        <div className="w-full max-w-7xl mx-auto space-y-7">
+      <main
+        className={`flex-1 w-full ${
+          embeddedInModal ? 'px-3.5 sm:px-5 py-4 sm:py-5' : 'px-4 sm:px-6 lg:px-8 py-6 sm:py-10'
+        } flex flex-col justify-center`}
+      >
+        <div className={`w-full max-w-6xl mx-auto ${embeddedInModal ? 'space-y-4' : 'space-y-7'}`}>
           {/* Welcome Banner / Introductory Section */}
-          <div className="text-center space-y-4 max-w-5xl mx-auto">
-            <h2 className="text-3xl sm:text-4xl lg:text-6xl font-black tracking-[-0.06em] text-white">
+          <div className="text-center max-w-4xl mx-auto">
+            <h2
+              className={`${
+                embeddedInModal
+                  ? 'text-xl sm:text-2xl lg:text-3xl tracking-[-0.03em]'
+                  : 'text-3xl sm:text-4xl lg:text-6xl tracking-[-0.06em]'
+              } font-black text-white text-balance`}
+            >
               Paramount Exports Stationery &amp; Cleaning Items Inventory
             </h2>
           </div>
@@ -276,13 +308,17 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
           {/* SPLIT 2-COLUMN MODERN LOGIN CONTAINER WITH VERTICAL BORDER */}
           <div
             id="login-split-portal-card"
-            className="bg-[linear-gradient(135deg,rgba(9,16,13,0.94),rgba(12,22,18,0.96))] border border-emerald-500/20 rounded-[28px] sm:rounded-[32px] shadow-[0_35px_90px_-36px_rgba(16,185,129,0.5)] overflow-hidden ring-1 ring-emerald-500/10"
+            className="@container bg-[linear-gradient(135deg,rgba(9,16,13,0.94),rgba(12,22,18,0.96))] border border-emerald-500/20 rounded-[24px] sm:rounded-[28px] shadow-[0_35px_90px_-36px_rgba(16,185,129,0.5)] overflow-hidden ring-1 ring-emerald-500/10"
           >
-            <div className="grid grid-cols-1 lg:grid-cols-[1.08fr_0.92fr]">
+            <div className="grid grid-cols-1 @[740px]:grid-cols-[1.08fr_0.92fr]">
               {/* ======================================================== */}
               {/* LEFT HALF: REGISTERED USERNAMES (2 COLUMNS, SCROLLABLE) */}
               {/* ======================================================== */}
-              <div className="p-5 sm:p-6 lg:p-7 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-emerald-500/15 bg-[linear-gradient(180deg,rgba(10,22,18,0.96),rgba(6,16,13,0.98))]">
+              <div
+                className={`${
+                  embeddedInModal ? 'p-4 sm:p-5' : 'p-5 sm:p-6 lg:p-7'
+                } flex flex-col justify-between border-b @[740px]:border-b-0 @[740px]:border-r border-emerald-500/15 bg-[linear-gradient(180deg,rgba(10,22,18,0.96),rgba(6,16,13,0.98))]`}
+              >
                 <div className="space-y-4">
                   {/* Left Half Header & Search */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-emerald-500/15">
@@ -330,7 +366,9 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                   {/* Scrollable 2-Column User Grid (Displays 2 names per row going down) */}
                   <div
                     id="users-scrollable-grid-container"
-                    className="overflow-y-auto max-h-[510px] sm:max-h-[540px] pr-1.5 space-y-3"
+                    className={`overflow-y-auto ${
+                      embeddedInModal ? 'max-h-[340px] sm:max-h-[390px]' : 'max-h-[510px] sm:max-h-[540px]'
+                    } pr-1.5 space-y-3`}
                     tabIndex={0}
                     aria-label="Registered users directory list"
                   >
@@ -439,9 +477,9 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                 </div>
 
                 {/* Left Half Footer Info */}
-                <div className="pt-3 mt-3 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <div className="pt-3 mt-3 border-t border-emerald-500/15 text-[11px] text-slate-400 flex items-center justify-between">
                   <span>Showing {filteredAdmins.length} registered profiles</span>
-                  <span className="font-mono text-[10px] text-emerald-600 dark:text-emerald-400">Offline SQLite Verified</span>
+                  <span className="font-mono text-[10px] text-emerald-400">Offline SQLite Verified</span>
                 </div>
               </div>
 
@@ -450,7 +488,9 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
               {/* ======================================================== */}
               <div
                 id="login-right-auth-panel"
-                className="p-6 sm:p-8 lg:p-10 flex flex-col justify-center bg-[linear-gradient(180deg,rgba(10,18,15,0.96),rgba(5,12,10,1))]"
+                className={`${
+                  embeddedInModal ? 'p-5 sm:p-6 lg:p-7' : 'p-6 sm:p-8 lg:p-10'
+                } flex flex-col justify-center bg-[linear-gradient(180deg,rgba(10,18,15,0.96),rgba(5,12,10,1))]`}
               >
                 {needsInitialSetup && safeAdmins.length === 0 && onSetupInitialAdmin ? (
                   <div className="space-y-5 animate-in fade-in duration-200">
@@ -636,37 +676,37 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                   </div>
                 ) : !selectedAdmin ? (
                   /* Initial State: Prompt to select a user from the left side panel */
-                  <div className="text-center py-6 sm:py-10 space-y-5 animate-in fade-in duration-200">
-                    <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 flex items-center justify-center text-emerald-600 dark:text-emerald-400 mx-auto shadow-xs">
+                  <div className="text-center py-6 sm:py-8 space-y-5 animate-in fade-in duration-200">
+                    <div className="w-16 h-16 rounded-2xl bg-emerald-950/70 border border-emerald-700/60 flex items-center justify-center text-emerald-400 mx-auto shadow-xs">
                       <Lock className="w-8 h-8" />
                     </div>
 
                     <div className="space-y-2 max-w-md mx-auto">
-                      <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                      <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight text-balance">
                         Select Your Username &amp; Enter Your Password
                       </h3>
                     </div>
 
-                    {/* Quick Guidance Visual Pill */}
-                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-semibold">
-                      <ArrowRight className="w-3.5 h-3.5 text-emerald-600 rotate-180" />
+                    {/* Quick Guidance Note */}
+                    <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-900/90 border border-emerald-500/20 text-slate-200 text-xs font-semibold">
+                      <ArrowRight className="w-3.5 h-3.5 text-emerald-400 rotate-180 shrink-0" />
                       <span>Choose your user card on the left to begin</span>
                     </div>
 
                   </div>
                 ) : (
                   /* Active State: User has clicked a username -> Show Welcome Back & Password Login */
-                  <div className="space-y-5 animate-in fade-in zoom-in-95 duration-150">
+                  <div className="space-y-4 animate-in fade-in zoom-in-95 duration-150">
                     {/* Welcome Header */}
                     <div className="space-y-1">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-200 dark:border-emerald-800 px-2 py-0.5 rounded-full">
+                      <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-300 bg-emerald-950/80 border border-emerald-700/70 px-2.5 py-0.5 rounded-md">
                         <Sparkles className="w-3 h-3" />
                         <span>User Selected</span>
                       </div>
-                      <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                        Welcome Back! {selectedAdmin.IssuerName}
+                      <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                        Welcome Back, {selectedAdmin.IssuerName}
                       </h3>
-                      <p className="text-xs sm:text-sm font-semibold text-emerald-600 dark:text-emerald-400">
+                      <p className="text-xs sm:text-sm font-semibold text-emerald-400">
                         Enter Your Password
                       </p>
                     </div>
@@ -717,9 +757,9 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                     {errorMsg && (
                       <div
                         id="login-error-alert"
-                        className="flex items-center space-x-2 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 p-3 rounded-xl text-xs font-medium"
+                        className="flex items-center space-x-2 bg-rose-950/60 border border-rose-700/80 text-rose-200 p-3 rounded-xl text-xs font-medium"
                       >
-                        <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
+                        <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
                         <span>{errorMsg}</span>
                       </div>
                     )}
@@ -730,7 +770,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                         <div className="flex items-center justify-between mb-1.5">
                           <label
                             htmlFor="input-login-password"
-                            className="text-xs font-bold text-slate-700 dark:text-slate-300"
+                            className="text-xs font-bold text-slate-200"
                           >
                             Enter Your Password
                           </label>
@@ -748,14 +788,14 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                             placeholder={`Enter password for ${selectedAdmin.IssuerName}...`}
                             disabled={attempts >= 4}
                             autoFocus
-                            className="w-full px-4 py-3 pl-10 pr-10 bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono transition"
+                            className="w-full px-4 py-3 pl-10 pr-10 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono transition"
                           />
                           <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
                           <button
                             id="btn-toggle-password-visibility"
                             type="button"
                             onClick={() => setShowPassword(!showPassword)}
-                            className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5 rounded cursor-pointer"
+                            className="absolute right-3 top-3 text-slate-400 hover:text-slate-200 p-0.5 rounded cursor-pointer"
                             title={showPassword ? 'Hide password' : 'Show password'}
                           >
                             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -769,7 +809,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                           id="btn-submit-login"
                           type="submit"
                           disabled={isSubmitting || attempts >= 5}
-                          className="w-full sm:flex-1 flex items-center justify-center space-x-2 py-3 px-6 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-400 rounded-xl shadow-md transition cursor-pointer"
+                          className="w-full sm:flex-1 flex items-center justify-center space-x-2 py-3 px-6 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 rounded-xl shadow-md transition cursor-pointer whitespace-nowrap"
                         >
                           <KeyRound className="w-4 h-4" />
                           <span>{isSubmitting ? 'Signing in…' : 'Log In'}</span>
@@ -778,14 +818,14 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                           id="btn-cancel-user-selection"
                           type="button"
                           onClick={handleClearSelection}
-                          className="w-full sm:w-auto py-3 px-6 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition cursor-pointer"
+                          className="w-full sm:w-auto py-3 px-6 text-xs sm:text-sm font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition cursor-pointer whitespace-nowrap"
                         >
                           Cancel
                         </button>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
-                        <p className="text-[10px] text-center text-slate-400 mt-1.5">
+                      <div className="pt-3 border-t border-emerald-500/15">
+                        <p className="text-[10px] text-center text-slate-400 mt-1">
                           Forgot your password? Contact the superior administrator to reset it securely.
                         </p>
                       </div>
