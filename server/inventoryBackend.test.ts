@@ -3,7 +3,19 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { InventoryBackend } from './inventoryBackend.ts';
+import { InventoryBackend, resolveInventoryDatabasePath } from './inventoryBackend.ts';
+
+test('resolves the default database beside the server and honors an explicit path', () => {
+  const serverDirectory = path.join(os.tmpdir(), 'inventory-app', 'server');
+  assert.equal(
+    resolveInventoryDatabasePath('', serverDirectory),
+    path.join(os.tmpdir(), 'inventory-app', 'data', 'inventory.sqlite')
+  );
+  assert.equal(
+    resolveInventoryDatabasePath(path.join('storage', 'inventory.sqlite'), serverDirectory),
+    path.resolve('storage', 'inventory.sqlite')
+  );
+});
 
 test('hashes credentials, issues revocable sessions, and enforces transactional roles', async () => {
   const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
