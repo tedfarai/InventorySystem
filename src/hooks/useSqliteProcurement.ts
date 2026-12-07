@@ -42,6 +42,7 @@ import { getExchangeRate, normalizePriceAndValue } from '../utils/currencyUtils'
 import { authApi, InventoryApiError, inventoryApi, isSessionAuthenticated } from '../api/inventoryApi';
 import { loadInitialFromIndexedDB } from '../db/offlineStorage';
 import { IDLE_SYNC_PROGRESS } from '../utils/syncProgress';
+import { hasPermission } from '../utils/userPermissions';
 
 export function useSqliteProcurement() {
   const [isDbReady, setIsDbReady] = useState(false);
@@ -391,6 +392,11 @@ export function useSqliteProcurement() {
 
   const handleCreateBackup = useCallback(
     async (type: BackupType, description: string): Promise<BackupSnapshot> => {
+      const isAutomated = type === 'TRANSACTION' || type === 'HOURLY' || type === 'DAILY';
+      if (!isAutomated && !hasPermission(currentUser, 'manageBackups')) {
+        throw new Error('Your account does not have permission to create manual backup snapshots.');
+      }
+
       const now = new Date();
       const timeStr = now.toISOString().replace(/T/, ' ').replace(/\..+/, '');
       const compactStamp = now.toISOString().replace(/[-:]/g, '').replace(/T/, '_').substring(0, 15);
@@ -428,7 +434,9 @@ export function useSqliteProcurement() {
       };
 
       await sqliteBridge.addBackup(newSnapshot);
-      await realtimeSyncService.saveBackupSnapshot(newSnapshot, currentUser || undefined);
+      if (hasPermission(currentUser, 'manageBackups')) {
+        await realtimeSyncService.saveBackupSnapshot(newSnapshot, currentUser || undefined);
+      }
       setBackups((prev) => [newSnapshot, ...prev.filter((b) => b.id !== newSnapshot.id)]);
       if (type !== 'TRANSACTION') {
         await refreshAllFromSqlite();
@@ -456,6 +464,9 @@ export function useSqliteProcurement() {
         throw new Error('Invalid snapshot payload format.');
       }
       if (!currentUser) throw new Error('Sign in before restoring a server backup.');
+      if (!hasPermission(currentUser, 'manageBackups')) {
+        throw new Error('Your account does not have permission to restore backup snapshots.');
+      }
       await handleCreateBackup('PRE_RESTORE', `Safety snapshot before restoring ${snapshot.fileName}`);
       await realtimeSyncService.restoreFullBackup(snapshot.payload, currentUser);
       await refreshAllFromSqlite();
@@ -466,6 +477,9 @@ export function useSqliteProcurement() {
   const handleDeleteBackup = useCallback(
     async (snapId: string) => {
       if (!currentUser) throw new Error('Sign in required to delete a backup snapshot.');
+      if (!hasPermission(currentUser, 'manageBackups')) {
+        throw new Error('Your account does not have permission to delete backup snapshots.');
+      }
       await sqliteBridge.deleteBackup(snapId);
       await realtimeSyncService.deleteBackupSnapshot(snapId, currentUser);
       await refreshAllFromSqlite();
@@ -476,6 +490,9 @@ export function useSqliteProcurement() {
   const handlePruneBackups = useCallback(
     async (retentionDays = 30) => {
       if (!currentUser) throw new Error('Sign in required to prune backup snapshots.');
+      if (!hasPermission(currentUser, 'manageBackups')) {
+        throw new Error('Your account does not have permission to prune backup snapshots.');
+      }
       await sqliteBridge.pruneBackups(retentionDays);
       await realtimeSyncService.pruneBackupSnapshots(retentionDays, currentUser);
       await refreshAllFromSqlite();
@@ -491,6 +508,9 @@ export function useSqliteProcurement() {
         return false;
       }
       if (!currentUser) throw new Error('Sign in before importing inventory data.');
+      if (!hasPermission(currentUser, 'manageBackups')) {
+        throw new Error('Your account does not have permission to import backup data.');
+      }
       await handleCreateBackup('PRE_RESTORE', 'Safety snapshot before importing external backup file');
       await realtimeSyncService.restoreFullBackup(payload, currentUser);
       await refreshAllFromSqlite();
@@ -623,6 +643,9 @@ export function useSqliteProcurement() {
       const updated = await authApi.updateUser(updatedAdmin);
       await sqliteBridge.updateAdmin(updated);
       setAdmins((prev) => prev.map((admin) => (admin.IssuerID === updated.IssuerID ? updated : admin)));
+      if (currentUser && updated.IssuerID === currentUser.IssuerID) {
+        setCurrentUser(updated);
+      }
     } catch (e) {
       await refreshAllFromSqlite();
       throw e;
@@ -649,6 +672,9 @@ export function useSqliteProcurement() {
   // ===========================================================================
   const handleAddDepartment = async (dept: Department) => {
     if (!currentUser) throw new Error('Sign in required to save department changes.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to manage departments.');
+    }
     try {
       await sqliteBridge.addDepartment(dept);
       await realtimeSyncService.saveDepartment(dept);
@@ -660,6 +686,9 @@ export function useSqliteProcurement() {
 
   const handleUpdateDepartment = async (updatedDept: Department) => {
     if (!currentUser) throw new Error('Sign in required to update department changes.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to update departments.');
+    }
     try {
       await sqliteBridge.updateDepartment(updatedDept);
       await realtimeSyncService.saveDepartment(updatedDept);
@@ -671,6 +700,9 @@ export function useSqliteProcurement() {
 
   const handleDeleteDepartment = async (deptId: string) => {
     if (!currentUser) throw new Error('Sign in required to delete departments.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to delete departments.');
+    }
     try {
       await sqliteBridge.deleteDepartment(deptId);
       await realtimeSyncService.deleteDepartment(deptId);
@@ -685,6 +717,9 @@ export function useSqliteProcurement() {
   // ===========================================================================
   const handleAddManager = async (mgr: Manager) => {
     if (!currentUser) throw new Error('Sign in required to add managers.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to add managers.');
+    }
     try {
       await sqliteBridge.addManager(mgr);
       await realtimeSyncService.saveManager(mgr);
@@ -696,6 +731,9 @@ export function useSqliteProcurement() {
 
   const handleUpdateManager = async (updatedMgr: Manager) => {
     if (!currentUser) throw new Error('Sign in required to update managers.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to update managers.');
+    }
     try {
       await sqliteBridge.updateManager(updatedMgr);
       await realtimeSyncService.saveManager(updatedMgr);
@@ -707,6 +745,9 @@ export function useSqliteProcurement() {
 
   const handleDeleteManager = async (mgrId: string) => {
     if (!currentUser) throw new Error('Sign in required to delete managers.');
+    if (!hasPermission(currentUser, 'manageOrganization')) {
+      throw new Error('Your account does not have permission to delete managers.');
+    }
     try {
       await sqliteBridge.deleteManager(mgrId);
       await realtimeSyncService.deleteManager(mgrId);
@@ -721,6 +762,9 @@ export function useSqliteProcurement() {
   // ===========================================================================
   const handleAddNewStockItem = async (item: StockItem) => {
     if (!currentUser) throw new Error('Sign in required to create stock items.');
+    if (!hasPermission(currentUser, 'createStockItems')) {
+      throw new Error('Your account does not have permission to create stock items.');
+    }
     setStockItems((prev) => [...prev, item]);
     try {
       await sqliteBridge.addStockItem(item);
@@ -733,6 +777,9 @@ export function useSqliteProcurement() {
 
   const handleUpdateStockItemName = async (itemId: string, newName: string) => {
     if (!currentUser) throw new Error('Sign in required to update stock items.');
+    if (!hasPermission(currentUser, 'editStockItems')) {
+      throw new Error('Your account does not have permission to edit stock items.');
+    }
     const item = stockItems.find((s) => s.ItemID === itemId);
     const updated = item ? { ...item, ItemName: newName } : undefined;
     setStockItems((prev) => prev.map((s) => (s.ItemID === itemId ? { ...s, ItemName: newName } : s)));
@@ -749,6 +796,9 @@ export function useSqliteProcurement() {
 
   const handleUpdateStockItem = async (updatedItem: StockItem) => {
     if (!currentUser) throw new Error('Sign in required to update stock items.');
+    if (!hasPermission(currentUser, 'editStockItems')) {
+      throw new Error('Your account does not have permission to edit stock items.');
+    }
     setStockItems((prev) => prev.map((s) => (s.ItemID === updatedItem.ItemID ? updatedItem : s)));
     try {
       await sqliteBridge.updateStockItem(updatedItem);
@@ -761,6 +811,9 @@ export function useSqliteProcurement() {
 
   const handleDeleteStockItem = async (itemId: string) => {
     if (!currentUser) throw new Error('Sign in required to delete stock items.');
+    if (!hasPermission(currentUser, 'deleteStockItems')) {
+      throw new Error('Your account does not have permission to delete stock items.');
+    }
     try {
       await sqliteBridge.deleteStockItem(itemId);
       await realtimeSyncService.deleteStockItem(itemId, currentUser);
@@ -781,6 +834,10 @@ export function useSqliteProcurement() {
     unitPrice?: number,
     currency?: CurrencyCode
   ) => {
+    if (!currentUser) throw new Error('Sign in required to record stock deliveries.');
+    if (!hasPermission(currentUser, 'receiveStock')) {
+      throw new Error('Your account does not have permission to receive stock deliveries.');
+    }
     const item = stockItems.find((i) => i.ItemID === itemId);
     if (!item) return;
 
@@ -908,6 +965,10 @@ export function useSqliteProcurement() {
     defaultSupplier?: string,
     targetDept?: Department
   ): Promise<ReceivedDocument | undefined> => {
+    if (!currentUser) throw new Error('Sign in required to record bulk deliveries.');
+    if (!hasPermission(currentUser, 'receiveStock')) {
+      throw new Error('Your account does not have permission to receive stock deliveries.');
+    }
     if (!deliveries || deliveries.length === 0) return undefined;
 
     const nowStr = new Date().toISOString().replace(/T/, ' ').replace(/\..+/, '');
@@ -1095,7 +1156,7 @@ export function useSqliteProcurement() {
     unitPrice?: number;
     currency?: CurrencyCode;
   }): Promise<{ success: boolean; allAdjusted?: boolean; voucherNumber?: string; error?: string; doc?: AdjustmentDocument }> => {
-    const isSuperAdmin = currentUser?.IssuerID === 'ADM001';
+    const canDirectAdjust = hasPermission(currentUser, 'directStockAdjustment');
 
     // Find if this adjustment is associated with an active request or active timed access window
     let targetReq = adjData.requestId
@@ -1112,7 +1173,7 @@ export function useSqliteProcurement() {
     // =========================================================================
     // STRICT VALIDATION CHECK: Enforce authorized scope, items, and variants
     // =========================================================================
-    if (!isSuperAdmin) {
+    if (!canDirectAdjust) {
       // 1. Must have an active timed window or active request
       const isWindowValid =
         activeTimedWindow &&
@@ -1120,10 +1181,10 @@ export function useSqliteProcurement() {
         new Date(activeTimedWindow.endTime).getTime() > Date.now();
 
       if (!isWindowValid && !targetReq) {
-        console.error('[useSqliteProcurement] Adjustment rejected: Missing active timed access clearance.');
+        console.error('[useSqliteProcurement] Adjustment rejected: Missing direct adjustment permission or timed access clearance.');
         return {
           success: false,
-          error: 'Clearance required: Only Superior Admin or staff with an active authorized timed access window can adjust stock.',
+          error: 'Clearance required: Direct Stock Adjustment permission or an active authorized timed access window is required.',
         };
       }
 
@@ -1372,6 +1433,9 @@ export function useSqliteProcurement() {
     reqData: Omit<StockAdjustmentRequest, 'id' | 'createdAt' | 'status'>
   ): Promise<StockAdjustmentRequest> => {
     if (!currentUser) throw new Error('Sign in required to submit adjustment requests.');
+    if (!hasPermission(currentUser, 'submitAdjustmentRequests')) {
+      throw new Error('Your account does not have permission to submit stock adjustment requests.');
+    }
     const now = new Date();
     const compactDate = now.toISOString().replace(/[-:]/g, '').substring(0, 8);
     const countToday = adjustmentRequests.length + 1;
@@ -1398,6 +1462,9 @@ export function useSqliteProcurement() {
   };
 
   const handleApproveAndExecuteRequest = async (requestId: string, adminNotes: string) => {
+    if (!hasPermission(currentUser, 'approveAdjustmentRequests')) {
+      throw new Error('Your account does not have permission to authorize stock adjustment requests.');
+    }
     const req = adjustmentRequests.find((r) => r.id === requestId);
     if (!req) return;
 
@@ -1551,6 +1618,9 @@ export function useSqliteProcurement() {
   };
 
   const handleGrantTimedAccess = async (requestId: string, durationMinutes: number, adminNotes: string) => {
+    if (!hasPermission(currentUser, 'approveAdjustmentRequests')) {
+      throw new Error('Your account does not have permission to grant timed adjustment access.');
+    }
     const req = adjustmentRequests.find((r) => r.id === requestId);
     if (!req) return;
 
@@ -1595,6 +1665,9 @@ export function useSqliteProcurement() {
   };
 
   const handleRevokeTimedAccess = async (requestId: string) => {
+    if (!hasPermission(currentUser, 'approveAdjustmentRequests')) {
+      throw new Error('Your account does not have permission to revoke timed adjustment access.');
+    }
     setActiveTimedWindow(null);
     setAdjustmentRequests((prev) =>
       prev.map((r) => (r.id === requestId && r.status === 'TIMED_ACCESS_GRANTED' ? { ...r, status: 'EXPIRED' } : r))
@@ -1616,6 +1689,9 @@ export function useSqliteProcurement() {
   };
 
   const handleRejectRequest = async (requestId: string, adminNotes: string) => {
+    if (!hasPermission(currentUser, 'approveAdjustmentRequests')) {
+      throw new Error('Your account does not have permission to reject stock adjustment requests.');
+    }
     const nowStr = new Date().toISOString().replace(/T/, ' ').replace(/\..+/, '');
     const req = adjustmentRequests.find((r) => r.id === requestId);
     if (!req) return;
@@ -1649,6 +1725,10 @@ export function useSqliteProcurement() {
     cart: { ItemID: string; ItemName: string; Category: string; RequestedQty: number }[],
     options?: { slipPrefix?: 'SLIP' | 'SIV'; customRef?: string; voucherTitle?: string }
   ): Promise<IssuedDocument> => {
+    if (!currentUser) throw new Error('Sign in required to issue stock out.');
+    if (!hasPermission(currentUser, 'issueStock')) {
+      throw new Error('Your account does not have permission to issue stock out.');
+    }
     const nowStr = new Date().toISOString().replace(/T/, ' ').replace(/\..+/, '');
     const timestampFile = new Date().toISOString().replace(/[-:]/g, '').replace(/T/, '_').substring(0, 15);
     const prefix = options?.slipPrefix || (cart.length > 1 ? 'SIV' : 'SLIP');

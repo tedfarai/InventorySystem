@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   SlidersHorizontal,
   Columns3,
@@ -93,6 +94,15 @@ interface TableViewOptionsMenuProps {
   buttonVariant?: 'primary' | 'secondary' | 'subtle';
 }
 
+interface PopoverCoords {
+  left: number;
+  width: number;
+  maxHeight: number;
+  placement: 'bottom' | 'top';
+  top?: number;
+  bottom?: number;
+}
+
 export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
   visibility,
   onChange,
@@ -100,6 +110,7 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
   buttonVariant = 'secondary',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -117,6 +128,59 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
     !visibility.reorderLevel &&
     !visibility.unitPrice &&
     !visibility.stockStatus;
+
+  const updatePopoverPosition = useCallback(() => {
+    const btn = buttonRef.current;
+    if (!btn || typeof window === 'undefined') return;
+
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const gap = 8;
+    const width = vw >= 640 ? Math.min(384, vw - margin * 2) : Math.min(320, vw - margin * 2);
+
+    const rawLeft = rect.right - width;
+    const left = Math.max(margin, Math.min(rawLeft, vw - width - margin));
+
+    const spaceBelow = vh - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    const openUpward = spaceBelow < 320 && spaceAbove > spaceBelow;
+
+    if (openUpward) {
+      setPopoverCoords({
+        left,
+        width,
+        placement: 'top',
+        bottom: Math.max(margin, vh - rect.top + gap),
+        maxHeight: Math.max(200, spaceAbove),
+      });
+    } else {
+      setPopoverCoords({
+        left,
+        width,
+        placement: 'bottom',
+        top: Math.max(margin, rect.bottom + gap),
+        maxHeight: Math.max(200, spaceBelow),
+      });
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPopoverCoords(null);
+      return;
+    }
+    updatePopoverPosition();
+
+    const handleReposition = () => updatePopoverPosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
+    };
+  }, [isOpen, updatePopoverPosition]);
 
   // Click outside to close
   useEffect(() => {
@@ -173,50 +237,26 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
     applyPreset(DEFAULT_COLUMN_VISIBILITY);
   };
 
-  return (
-    <div className={`relative inline-block text-left ${className}`}>
-      {/* Trigger Button */}
-      <button
-        ref={buttonRef}
-        id="btn-table-view-options"
-        type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-label="Table View Options - customize visible inventory columns"
-        title="Toggle visibility of non-essential columns to keep table fully visible on smaller screens"
-        className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-xs select-none ${
-          hiddenCount > 0
-            ? 'bg-amber-500 hover:bg-amber-600 text-white border-2 border-amber-600 dark:border-amber-400 shadow-sm'
-            : isOpen
-            ? 'bg-teal-600 text-white border-2 border-teal-700 dark:border-teal-400 shadow-sm'
-            : buttonVariant === 'primary'
-            ? 'bg-teal-600 hover:bg-teal-700 text-white border-2 border-teal-700'
-            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 border-2 border-slate-300 dark:border-slate-700'
-        }`}
+  const popoverPanel =
+    isOpen && popoverCoords ? (
+      <div
+        ref={dropdownRef}
+        role="dialog"
+        aria-modal="false"
+        aria-label="Table column visibility options"
+        style={{
+          position: 'fixed',
+          left: popoverCoords.left,
+          width: popoverCoords.width,
+          maxHeight: popoverCoords.maxHeight,
+          ...(popoverCoords.placement === 'top'
+            ? { bottom: popoverCoords.bottom }
+            : { top: popoverCoords.top }),
+        }}
+        className={`overflow-y-auto bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl z-[45] p-3 sm:p-4 text-xs font-sans animate-in fade-in zoom-in-95 duration-150 ${
+          popoverCoords.placement === 'top' ? 'origin-bottom-right' : 'origin-top-right'
+        } text-slate-800 dark:text-slate-200`}
       >
-        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-        <span className="whitespace-nowrap">Table View Options</span>
-        {hiddenCount > 0 ? (
-          <span className="ml-0.5 px-1.5 py-0.2 bg-amber-900/30 text-white font-mono text-[10px] font-bold rounded-full">
-            {hiddenCount} hidden
-          </span>
-        ) : (
-          <span className="hidden sm:inline-block text-[10px] text-slate-400 dark:text-slate-500 font-normal">
-            (All columns)
-          </span>
-        )}
-      </button>
-
-      {/* Options Popover Panel */}
-      {isOpen && (
-        <div
-          ref={dropdownRef}
-          role="dialog"
-          aria-modal="false"
-          aria-label="Table column visibility options"
-          className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl z-40 p-3 sm:p-4 text-xs font-sans animate-in fade-in zoom-in-95 duration-150 origin-top-right text-slate-800 dark:text-slate-200"
-        >
           {/* Header */}
           <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-slate-200 dark:border-slate-800">
             <div className="flex items-center space-x-2">
@@ -469,8 +509,47 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
               Done
             </button>
           </div>
-        </div>
-      )}
+      </div>
+    ) : null;
+
+  return (
+    <div className={`relative inline-block text-left ${className}`}>
+      {/* Trigger Button */}
+      <button
+        ref={buttonRef}
+        id="btn-table-view-options"
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-haspopup="dialog"
+        aria-expanded={isOpen}
+        aria-label="Table View Options - customize visible inventory columns"
+        title="Toggle visibility of non-essential columns to keep table fully visible on smaller screens"
+        className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-xs select-none ${
+          hiddenCount > 0
+            ? 'bg-amber-500 hover:bg-amber-600 text-white border-2 border-amber-600 dark:border-amber-400 shadow-sm'
+            : isOpen
+            ? 'bg-teal-600 text-white border-2 border-teal-700 dark:border-teal-400 shadow-sm'
+            : buttonVariant === 'primary'
+            ? 'bg-teal-600 hover:bg-teal-700 text-white border-2 border-teal-700'
+            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 border-2 border-slate-300 dark:border-slate-700'
+        }`}
+      >
+        <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+        <span className="whitespace-nowrap">Table View Options</span>
+        {hiddenCount > 0 ? (
+          <span className="ml-0.5 px-1.5 py-0.2 bg-amber-900/30 text-white font-mono text-[10px] font-bold rounded-full">
+            {hiddenCount} hidden
+          </span>
+        ) : (
+          <span className="hidden sm:inline-block text-[10px] text-slate-400 dark:text-slate-500 font-normal">
+            (All columns)
+          </span>
+        )}
+      </button>
+
+      {/* Options Popover Panel rendered via Portal above all table rows and headers */}
+      {typeof document !== 'undefined' && popoverPanel ? createPortal(popoverPanel, document.body) : null}
     </div>
   );
 };
+

@@ -28,6 +28,7 @@ import {
   IDLE_SYNC_PROGRESS,
   describeOfflineMutation,
 } from '../utils/syncProgress';
+import { hasPermission } from '../utils/userPermissions';
 import {
   loadInitialFromIndexedDB,
   syncAllToIndexedDB,
@@ -1294,7 +1295,7 @@ export class RealtimeSyncService {
     this.cachedBackups = [backup, ...this.cachedBackups.filter((b) => b.id !== backup.id)];
     if (this.onBackupsChangeCb) this.onBackupsChangeCb(this.cachedBackups);
     await this.persistCurrentState();
-    if (issuer?.IssuerID === 'ADM001') {
+    if (hasPermission(issuer, 'manageBackups')) {
       await this.commitOrQueueOffline(this.createOfflineMutation('BACKUP_UPDATE', backup, issuer));
     }
     this.broadcastMessage({ type: 'BACKUP_CREATED', payload: backup });

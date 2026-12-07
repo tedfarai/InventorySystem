@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 import { InventoryBackend, verifyUser } from './server/inventoryBackend.ts';
 import type { AdminUser } from './src/types.ts';
+import { hasPermission, sanitizePermissionsInput } from './src/utils/userPermissions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -406,20 +407,24 @@ async function startServer() {
   app.post('/api/admin/users', async (req: Request, res: Response) => {
     if (!requireSameOrigin(req, res)) return;
     if (!requireSuperiorAdmin(req, res)) return;
-    const { issuerId, issuerName, role, password } = req.body || {};
+    const { issuerId, issuerName, role, password, permissions } = req.body || {};
     if (![issuerId, issuerName, role, password].every((value) => typeof value === 'string' && value.trim())) {
       res.status(400).json({ error: 'User ID, name, role, and initial password are required.' });
       return;
     }
+    const cleanId = issuerId.trim().toUpperCase();
+    const cleanRole = role.trim();
     const user: AdminUser = {
-      IssuerID: issuerId.trim().toUpperCase(),
+      IssuerID: cleanId,
       IssuerName: issuerName.trim(),
-      Role: role.trim(),
+      Role: cleanRole,
       Active: true,
+      Permissions: sanitizePermissionsInput(permissions, cleanRole, cleanId),
     };
     try {
       await inventory.addUser(user, password);
-      res.status(201).json({ user });
+      const created = inventory.getUser(cleanId);
+      res.status(201).json({ user: created || user });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : 'Could not create user.' });
     }
@@ -428,20 +433,23 @@ async function startServer() {
   app.patch('/api/admin/users/:issuerId', async (req: Request, res: Response) => {
     if (!requireSameOrigin(req, res)) return;
     if (!requireSuperiorAdmin(req, res)) return;
-    const { issuerName, role, active } = req.body || {};
+    const { issuerName, role, active, permissions } = req.body || {};
     if (typeof issuerName !== 'string' || typeof role !== 'string' || typeof active !== 'boolean') {
       res.status(400).json({ error: 'Name, role, and active status are required.' });
       return;
     }
+    const targetId = req.params.issuerId.trim().toUpperCase();
+    const cleanRole = role.trim();
     try {
       const user: AdminUser = {
-        IssuerID: req.params.issuerId.toUpperCase(),
+        IssuerID: targetId,
         IssuerName: issuerName.trim(),
-        Role: role.trim(),
+        Role: cleanRole,
         Active: active,
+        Permissions: sanitizePermissionsInput(permissions, cleanRole, targetId),
       };
       await inventory.updateUser(user);
-      const updated = inventory.getUser(user.IssuerID);
+      const updated = inventory.getUser(targetId);
       if (!updated) {
         res.status(404).json({ error: 'User not found.' });
         return;
@@ -449,6 +457,19 @@ async function startServer() {
       res.json({ user: updated });
     } catch (error) {
       res.status(400).json({ error: error instanceof Error ? error.message : 'Could not update user.' });
+    }
+  });
+
+  app.patch('/api/admin/users/:issuerId/permissions', async (req: Request, res: Response) => {
+    if (!requireSameOrigin(req, res)) return;
+    if (!requireSuperiorAdmin(req, res)) return;
+    const targetId = req.params.issuerId.trim().toUpperCase();
+    try {
+      const updated = await inventory.updateUserPermissions(targetId, req.body?.permissions);
+      res.json({ user: updated });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not update user permissions.';
+      res.status(message === 'User not found.' ? 404 : 400).json({ error: message });
     }
   });
 
@@ -484,6 +505,8 @@ async function startServer() {
     const result = inventory.getState();
     if (user.IssuerID !== 'ADM001') {
       result.state.admins = [];
+    }
+    if (!hasPermission(user, 'manageBackups')) {
       result.state.backups = [];
     }
     res.json(result);
@@ -495,13 +518,21 @@ async function startServer() {
     if (!user) return;
     try {
       let incomingState = req.body?.state;
-      if (user.IssuerID !== 'ADM001' && incomingState && typeof incomingState === 'object' && !Array.isArray(incomingState)) {
-        const { backups: _ignoredBackups, admins: _ignoredAdmins, ...allowedState } = incomingState as Record<string, unknown>;
-        incomingState = allowedState;
+      if (incomingState && typeof incomingState === 'object' && !Array.isArray(incomingState)) {
+        const nextObj = { ...(incomingState as Record<string, unknown>) };
+        if (user.IssuerID !== 'ADM001') {
+          delete nextObj.admins;
+        }
+        if (!hasPermission(user, 'manageBackups')) {
+          delete nextObj.backups;
+        }
+        incomingState = nextObj;
       }
       const result = await inventory.commitState(user, req.body?.expectedRevision, incomingState);
       if (user.IssuerID !== 'ADM001') {
         result.state.admins = [];
+      }
+      if (!hasPermission(user, 'manageBackups')) {
         result.state.backups = [];
       }
       res.json(result);

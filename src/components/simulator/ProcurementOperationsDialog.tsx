@@ -189,6 +189,7 @@ export const ProcurementOperationsDialog: React.FC<ProcurementOperationsDialogPr
             <EditStockItemTab
               stockItems={stockItems}
               initialItemId={initialItemId}
+              currentUser={currentUser}
               onUpdateStockItemName={onUpdateStockItemName}
               onUpdateStockItem={onUpdateStockItem}
               onDeleteStockItem={onDeleteStockItem}

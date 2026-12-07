@@ -23,6 +23,13 @@ import type {
   StockAdjustmentRequest,
   StockItem,
 } from '../src/types.ts';
+import {
+  createAllPermissions,
+  hasPermission,
+  parsePermissionsJson,
+  resolveUserPermissions,
+  sanitizePermissionsInput,
+} from '../src/utils/userPermissions.ts';
 
 const scrypt = promisify(scryptCallback);
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -67,11 +74,14 @@ function hashToken(token: string): string {
 }
 
 function safeUser(row: Record<string, unknown>): AdminUser {
+  const issuerId = String(row.issuer_id);
+  const role = String(row.role);
   return {
-    IssuerID: String(row.issuer_id),
+    IssuerID: issuerId,
     IssuerName: String(row.issuer_name),
-    Role: String(row.role),
+    Role: role,
     Active: Number(row.active) === 1,
+    Permissions: parsePermissionsJson(row.permissions, role, issuerId),
   };
 }
 
@@ -152,7 +162,8 @@ export class InventoryBackend {
         role TEXT NOT NULL,
         password_salt TEXT NOT NULL,
         password_hash TEXT NOT NULL,
-        active INTEGER NOT NULL DEFAULT 1
+        active INTEGER NOT NULL DEFAULT 1,
+        permissions TEXT
       );
       CREATE TABLE IF NOT EXISTS sessions (
         token_hash TEXT PRIMARY KEY,
@@ -171,6 +182,12 @@ export class InventoryBackend {
         change_summary TEXT NOT NULL
       );
     `);
+
+    try {
+      this.db.run('SELECT permissions FROM accounts LIMIT 1');
+    } catch {
+      this.db.run('ALTER TABLE accounts ADD COLUMN permissions TEXT');
+    }
 
     if (!this.queryOne('SELECT id FROM inventory_state WHERE id = 1')) {
       const initialState: InventoryState = {
@@ -195,7 +212,16 @@ export class InventoryBackend {
         const issuerName = (process.env.INITIAL_ADMIN_NAME || 'Rachel Pickard').trim();
         const role = (process.env.INITIAL_ADMIN_ROLE || 'Procurement Manager').trim();
         const passwordHash = await this.hashPassword(password);
-        this.insertAccount({ IssuerID: issuerId, IssuerName: issuerName, Role: role, Active: true }, passwordHash);
+        this.insertAccount(
+          {
+            IssuerID: issuerId,
+            IssuerName: issuerName,
+            Role: role,
+            Active: true,
+            Permissions: createAllPermissions(true),
+          },
+          passwordHash
+        );
       } else if (password.trim().length > 0) {
         console.warn(
           `[InventoryBackend] Ignoring INITIAL_ADMIN_PASSWORD because it is shorter than ${PASSWORD_MIN_LENGTH} characters. Starting in first-time administrator setup mode.`
@@ -275,9 +301,18 @@ export class InventoryBackend {
   }
 
   private insertAccount(user: AdminUser, passwordHash: { salt: string; hash: string }): void {
+    const resolvedPermissions = resolveUserPermissions(user);
     this.db.run(
-      'INSERT INTO accounts (issuer_id, issuer_name, role, password_salt, password_hash, active) VALUES (?, ?, ?, ?, ?, ?)',
-      [user.IssuerID, user.IssuerName, user.Role, passwordHash.salt, passwordHash.hash, user.Active ? 1 : 0]
+      'INSERT INTO accounts (issuer_id, issuer_name, role, password_salt, password_hash, active, permissions) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [
+        user.IssuerID,
+        user.IssuerName,
+        user.Role,
+        passwordHash.salt,
+        passwordHash.hash,
+        user.Active ? 1 : 0,
+        JSON.stringify(resolvedPermissions),
+      ]
     );
   }
 
@@ -309,6 +344,7 @@ export class InventoryBackend {
       IssuerName: issuerName,
       Role: role,
       Active: true,
+      Permissions: createAllPermissions(true),
     };
 
     await this.write(() => {
@@ -327,11 +363,11 @@ export class InventoryBackend {
   }
 
   listUsers(): AdminUser[] {
-    return this.queryAll('SELECT issuer_id, issuer_name, role, active FROM accounts ORDER BY issuer_id').map(safeUser);
+    return this.queryAll('SELECT issuer_id, issuer_name, role, active, permissions FROM accounts ORDER BY issuer_id').map(safeUser);
   }
 
   getUser(issuerId: string): AdminUser | null {
-    const row = this.queryOne('SELECT issuer_id, issuer_name, role, active FROM accounts WHERE issuer_id = ?', [issuerId]);
+    const row = this.queryOne('SELECT issuer_id, issuer_name, role, active, permissions FROM accounts WHERE issuer_id = ?', [issuerId]);
     return row ? safeUser(row) : null;
   }
 
@@ -341,7 +377,10 @@ export class InventoryBackend {
     if (attempt && attempt.resetAt > now && attempt.count >= 5) throw new Error('Too many sign-in attempts. Try again in 15 minutes.');
     if (!attempt || attempt.resetAt <= now) this.loginAttempts.set(address, { count: 0, resetAt: now + 15 * 60 * 1000 });
 
-    const row = this.queryOne('SELECT issuer_id, issuer_name, role, password_salt, password_hash, active FROM accounts WHERE issuer_id = ?', [issuerId.trim().toUpperCase()]);
+    const row = this.queryOne(
+      'SELECT issuer_id, issuer_name, role, password_salt, password_hash, active, permissions FROM accounts WHERE issuer_id = ?',
+      [issuerId.trim().toUpperCase()]
+    );
     let valid = false;
     if (row && Number(row.active) === 1) {
       const derived = await scrypt(password, Buffer.from(String(row.password_salt), 'hex'), 64) as Buffer;
@@ -366,7 +405,7 @@ export class InventoryBackend {
   getSession(token: string | null): AdminUser | null {
     if (!token) return null;
     const row = this.queryOne(
-      'SELECT a.issuer_id, a.issuer_name, a.role, a.active FROM sessions s JOIN accounts a ON a.issuer_id = s.issuer_id WHERE s.token_hash = ? AND s.expires_at > ?',
+      'SELECT a.issuer_id, a.issuer_name, a.role, a.active, a.permissions FROM sessions s JOIN accounts a ON a.issuer_id = s.issuer_id WHERE s.token_hash = ? AND s.expires_at > ?',
       [hashToken(token), Date.now()]
     );
     return row && Number(row.active) === 1 ? safeUser(row) : null;
@@ -399,17 +438,61 @@ export class InventoryBackend {
 
   async addUser(user: AdminUser, password: string): Promise<void> {
     const passwordHash = await this.hashPassword(password);
-    await this.write(() => this.insertAccount(user, passwordHash));
+    const sanitizedUser: AdminUser = {
+      ...user,
+      IssuerID: user.IssuerID.trim().toUpperCase(),
+      Permissions:
+        user.IssuerID.trim().toUpperCase() === 'ADM001'
+          ? createAllPermissions(true)
+          : sanitizePermissionsInput(user.Permissions, user.Role, user.IssuerID) ||
+            resolveUserPermissions({ IssuerID: user.IssuerID, Role: user.Role }),
+    };
+    await this.write(() => this.insertAccount(sanitizedUser, passwordHash));
   }
 
   async updateUser(user: AdminUser): Promise<void> {
-    if (user.IssuerID === 'ADM001' && !user.Active) throw new Error('The superior administrator cannot be disabled.');
+    const targetId = user.IssuerID.trim().toUpperCase();
+    if (targetId === 'ADM001' && !user.Active) throw new Error('The superior administrator cannot be disabled.');
+    const existing = this.getUser(targetId);
+    if (!existing) throw new Error('User not found.');
+    const resolvedPermissions =
+      targetId === 'ADM001'
+        ? createAllPermissions(true)
+        : sanitizePermissionsInput(user.Permissions, user.Role, targetId) ||
+          existing.Permissions ||
+          resolveUserPermissions({ IssuerID: targetId, Role: user.Role });
     await this.write(() => {
-      this.db.run('UPDATE accounts SET issuer_name = ?, role = ?, active = ? WHERE issuer_id = ?', [
-        user.IssuerName, user.Role, user.Active ? 1 : 0, user.IssuerID,
+      this.db.run('UPDATE accounts SET issuer_name = ?, role = ?, active = ?, permissions = ? WHERE issuer_id = ?', [
+        user.IssuerName,
+        user.Role,
+        user.Active ? 1 : 0,
+        JSON.stringify(resolvedPermissions),
+        targetId,
       ]);
-      if (!user.Active) this.db.run('DELETE FROM sessions WHERE issuer_id = ?', [user.IssuerID]);
+      if (!user.Active) this.db.run('DELETE FROM sessions WHERE issuer_id = ?', [targetId]);
     });
+  }
+
+  async updateUserPermissions(issuerId: string, permissionsInput: unknown): Promise<AdminUser> {
+    const targetId = issuerId.trim().toUpperCase();
+    if (targetId === 'ADM001') {
+      throw new Error('The superior administrator retains full system permissions.');
+    }
+    const existing = this.getUser(targetId);
+    if (!existing) {
+      throw new Error('User not found.');
+    }
+    const sanitized = sanitizePermissionsInput(permissionsInput, existing.Role, targetId);
+    if (!sanitized) {
+      throw new Error('Valid system permissions flags are required.');
+    }
+    await this.write(() => {
+      this.db.run('UPDATE accounts SET permissions = ? WHERE issuer_id = ?', [
+        JSON.stringify(sanitized),
+        targetId,
+      ]);
+    });
+    return this.getUser(targetId)!;
   }
 
   async deleteUser(issuerId: string): Promise<void> {
@@ -442,30 +525,172 @@ export class InventoryBackend {
       current.admins = this.listUsers();
       const next = { ...current, ...incoming, admins: current.admins } as InventoryState;
       const changed: string[] = [];
+      const rowChanges = new Map<
+        StateKey,
+        { added: Record<string, unknown>[]; changed: Record<string, unknown>[]; removed: string[] }
+      >();
+
       for (const row of STATE_ROWS) {
         const changes = hasChanges(current[row.name] as unknown[], next[row.name] as unknown[], row.key);
-        if (!changes.added.length && !changes.changed.length && !changes.removed.length) continue;
-        changed.push(row.name);
-        if (row.name === 'stockItems') {
-          if (!canManageStock(user)) throw new Error('Your role cannot modify stock.');
-          if (changes.removed.length && user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may delete stock items.');
-          for (const item of [...changes.added, ...changes.changed]) {
-            if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) throw new Error('Stock quantities must be finite and non-negative.');
-          }
-        } else if (row.name === 'movementLogs' || row.name === 'issuedDocs' || row.name === 'receivedDocs' || row.name === 'adjustmentDocs') {
-          if (!canManageStock(user)) throw new Error('Your role cannot post inventory transactions.');
-          if (changes.changed.length || changes.removed.length) throw new Error(`${row.name} is append-only.`);
-          assertActor(user, changes.added, ['IssuerID', 'issuerID']);
-        } else if (row.name === 'adjustmentRequests') {
-          if (changes.changed.length || changes.removed.length) {
-            if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may review adjustment requests.');
-          }
-          assertActor(user, changes.added, ['requesterId', 'issuerId']);
-        } else if (row.name === 'departments' || row.name === 'managers') {
-          if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage organization settings.');
-        } else if (row.name === 'backups') {
-          if (user.IssuerID !== 'ADM001') throw new Error('Only the superior administrator may manage backups.');
+        rowChanges.set(row.name, changes);
+        if (changes.added.length || changes.changed.length || changes.removed.length) {
+          changed.push(row.name);
         }
+      }
+
+      const activeTimedItemIds = collectActiveTimedAdjustmentItemIds(current.adjustmentRequests, user.IssuerID);
+      const receivedChanges = rowChanges.get('receivedDocs')!;
+      const issuedChanges = rowChanges.get('issuedDocs')!;
+      const adjustmentChanges = rowChanges.get('adjustmentDocs')!;
+      const movementChanges = rowChanges.get('movementLogs')!;
+      const requestChanges = rowChanges.get('adjustmentRequests')!;
+      const stockChanges = rowChanges.get('stockItems')!;
+      const deptChanges = rowChanges.get('departments')!;
+      const managerChanges = rowChanges.get('managers')!;
+      const backupChanges = rowChanges.get('backups')!;
+
+      const txTouchedStockItemIds = new Set<string>();
+
+      if (receivedChanges.added.length || receivedChanges.changed.length || receivedChanges.removed.length) {
+        if (receivedChanges.changed.length || receivedChanges.removed.length) throw new Error('receivedDocs is append-only.');
+        if (!hasPermission(user, 'receiveStock')) {
+          throw new Error('Your account does not have permission to receive stock deliveries.');
+        }
+        assertActor(user, receivedChanges.added, ['IssuerID', 'issuerID']);
+        for (const doc of receivedChanges.added) {
+          for (const id of extractDocItemIds(doc)) txTouchedStockItemIds.add(id);
+        }
+      }
+
+      if (issuedChanges.added.length || issuedChanges.changed.length || issuedChanges.removed.length) {
+        if (issuedChanges.changed.length || issuedChanges.removed.length) throw new Error('issuedDocs is append-only.');
+        if (!hasPermission(user, 'issueStock')) {
+          throw new Error('Your account does not have permission to issue stock out.');
+        }
+        assertActor(user, issuedChanges.added, ['IssuerID', 'issuerID']);
+        for (const doc of issuedChanges.added) {
+          for (const id of extractDocItemIds(doc)) txTouchedStockItemIds.add(id);
+        }
+      }
+
+      if (adjustmentChanges.added.length || adjustmentChanges.changed.length || adjustmentChanges.removed.length) {
+        if (adjustmentChanges.changed.length || adjustmentChanges.removed.length) throw new Error('adjustmentDocs is append-only.');
+        assertActor(user, adjustmentChanges.added, ['IssuerID', 'issuerID']);
+        const adjItemIds = adjustmentChanges.added.flatMap(extractDocItemIds);
+        const canDirectAdjust = hasPermission(user, 'directStockAdjustment');
+        const allCoveredByTimedWindow = adjItemIds.length > 0 && adjItemIds.every((id) => activeTimedItemIds.has(id));
+        if (!canDirectAdjust && !allCoveredByTimedWindow) {
+          throw new Error('Your account does not have permission to perform direct stock adjustments.');
+        }
+        for (const id of adjItemIds) txTouchedStockItemIds.add(id);
+      }
+
+      if (movementChanges.added.length || movementChanges.changed.length || movementChanges.removed.length) {
+        if (movementChanges.changed.length || movementChanges.removed.length) throw new Error('movementLogs is append-only.');
+        assertActor(user, movementChanges.added, ['IssuerID', 'issuerID']);
+        for (const entry of movementChanges.added) {
+          const type = String(entry.Type || '').toUpperCase();
+          const itemId = typeof entry.ItemID === 'string' ? entry.ItemID : '';
+          if (type === 'DELIVERY') {
+            if (!hasPermission(user, 'receiveStock')) {
+              throw new Error('Your account does not have permission to receive stock deliveries.');
+            }
+          } else if (type === 'ISSUE') {
+            if (!hasPermission(user, 'issueStock')) {
+              throw new Error('Your account does not have permission to issue stock out.');
+            }
+          } else if (type === 'ADJUSTMENT') {
+            const allowedTimed = itemId && activeTimedItemIds.has(itemId);
+            if (!hasPermission(user, 'directStockAdjustment') && !allowedTimed) {
+              throw new Error('Your account does not have permission to perform direct stock adjustments.');
+            }
+          } else if (!hasPermission(user, 'editStockItems')) {
+            throw new Error('Your role cannot modify stock transactions.');
+          }
+          if (itemId) txTouchedStockItemIds.add(itemId);
+        }
+      }
+
+      if (stockChanges.added.length || stockChanges.changed.length || stockChanges.removed.length) {
+        if (stockChanges.added.length && !hasPermission(user, 'createStockItems')) {
+          throw new Error('Your account cannot modify stock: create stock item permission is restricted.');
+        }
+        if (stockChanges.removed.length && !hasPermission(user, 'deleteStockItems')) {
+          throw new Error('Your account does not have permission to delete stock items.');
+        }
+        if (stockChanges.changed.length && !hasPermission(user, 'editStockItems')) {
+          const oldStockById = keyed(current.stockItems, 'ItemID', 'stockItems');
+          for (const item of stockChanges.changed) {
+            const itemId = String(item.ItemID || '');
+            const prevItem = oldStockById.get(itemId);
+            const isTxQuantityUpdate =
+              Boolean(prevItem) &&
+              txTouchedStockItemIds.has(itemId) &&
+              prevItem?.ItemName === item.ItemName &&
+              prevItem?.Category === item.Category &&
+              prevItem?.ReorderLevel === item.ReorderLevel &&
+              prevItem?.Unit === item.Unit;
+            if (!isTxQuantityUpdate) {
+              throw new Error('Your role cannot modify stock without edit permission.');
+            }
+          }
+        }
+        for (const item of [...stockChanges.added, ...stockChanges.changed]) {
+          if (typeof item.Qty !== 'number' || !Number.isFinite(item.Qty) || item.Qty < 0) {
+            throw new Error('Stock quantities must be finite and non-negative.');
+          }
+        }
+      }
+
+      if (requestChanges.added.length || requestChanges.changed.length || requestChanges.removed.length) {
+        if (requestChanges.added.length) {
+          if (!hasPermission(user, 'submitAdjustmentRequests')) {
+            throw new Error('Your account does not have permission to submit stock adjustment requests.');
+          }
+          assertActor(user, requestChanges.added, ['requesterId', 'issuerId']);
+        }
+        if (requestChanges.changed.length || requestChanges.removed.length) {
+          if (!hasPermission(user, 'approveAdjustmentRequests')) {
+            const oldRequestsById = keyed(current.adjustmentRequests, 'id', 'adjustmentRequests');
+            const isValidTimedExecutionUpdate =
+              requestChanges.removed.length === 0 &&
+              requestChanges.changed.every((nextReq) => {
+                const prevReq = oldRequestsById.get(String(nextReq.id || ''));
+                if (!prevReq) return false;
+                const prevTimed = isRecord(prevReq.timedAccessWindow) ? prevReq.timedAccessWindow : null;
+                const assignedToUser =
+                  prevReq.requesterId === user.IssuerID ||
+                  prevTimed?.grantedToIssuerId === user.IssuerID;
+                const prevStatus = String(prevReq.status || '');
+                const nextStatus = String(nextReq.status || '');
+                const allowedStatus = nextStatus === 'TIMED_ACCESS_GRANTED' || nextStatus === 'COMPLETED' || nextStatus === 'EXPIRED';
+                return (
+                  prevStatus === 'TIMED_ACCESS_GRANTED' &&
+                  assignedToUser &&
+                  allowedStatus &&
+                  prevReq.reviewedBy === nextReq.reviewedBy
+                );
+              });
+            if (!isValidTimedExecutionUpdate) {
+              throw new Error('Your account does not have permission to review adjustment requests.');
+            }
+          }
+        }
+      }
+
+      if (
+        (deptChanges.added.length || deptChanges.changed.length || deptChanges.removed.length ||
+          managerChanges.added.length || managerChanges.changed.length || managerChanges.removed.length) &&
+        !hasPermission(user, 'manageOrganization')
+      ) {
+        throw new Error('Your account does not have permission to manage departments and managers.');
+      }
+
+      if (
+        (backupChanges.added.length || backupChanges.changed.length || backupChanges.removed.length) &&
+        !hasPermission(user, 'manageBackups')
+      ) {
+        throw new Error('Your account does not have permission to manage backups.');
       }
 
       const nextRevision = revision + 1;
@@ -503,9 +728,31 @@ export class InventoryBackend {
   }
 }
 
-function canManageStock(user: AdminUser): boolean {
-  const role = user.Role.toLowerCase();
-  return user.IssuerID === 'ADM001' || ['manager', 'supervisor', 'administrator', 'controller'].some((part) => role.includes(part));
+function extractDocItemIds(doc: Record<string, unknown>): string[] {
+  if (!Array.isArray(doc.items)) return [];
+  const ids: string[] = [];
+  for (const item of doc.items) {
+    if (isRecord(item) && typeof item.ItemID === 'string' && item.ItemID) {
+      ids.push(item.ItemID);
+    }
+  }
+  return ids;
+}
+
+function collectActiveTimedAdjustmentItemIds(requests: StockAdjustmentRequest[], issuerId: string): Set<string> {
+  const ids = new Set<string>();
+  const now = Date.now();
+  for (const req of requests || []) {
+    if (req?.status !== 'TIMED_ACCESS_GRANTED' || !req.timedAccessWindow?.isActive) continue;
+    const assigned = req.requesterId === issuerId || req.timedAccessWindow.grantedToIssuerId === issuerId;
+    if (!assigned) continue;
+    const endMs = new Date(req.timedAccessWindow.endTime).getTime();
+    if (!Number.isFinite(endMs) || endMs <= now) continue;
+    for (const item of req.items || []) {
+      if (item?.ItemID && !item.isAdjusted) ids.add(item.ItemID);
+    }
+  }
+  return ids;
 }
 
 function assertActor(user: AdminUser, records: Record<string, unknown>[], actorKeys: string[]): void {

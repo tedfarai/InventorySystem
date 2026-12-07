@@ -147,3 +147,110 @@ test('serializes concurrent commits and rejects stale revision winners', async (
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('allows Super Admin to assign and restrict per-user permissions and enforces them on state commits', async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'inventory-permissions-test-'));
+  process.env.INITIAL_ADMIN_PASSWORD = 'temporary-test-password';
+
+  try {
+    const backend = await InventoryBackend.open(path.join(directory, 'inventory.sqlite'));
+
+    await backend.addUser({
+      IssuerID: 'STAFF010',
+      IssuerName: 'Permission Test Staff',
+      Role: 'Staff',
+      Active: true,
+    }, 'staff-secret-password');
+
+    await backend.addUser({
+      IssuerID: 'MGR010',
+      IssuerName: 'Permission Test Manager',
+      Role: 'Procurement Officer',
+      Active: true,
+    }, 'manager-secret-password');
+
+    // Protect ADM001 from having permissions restricted
+    await assert.rejects(
+      () => backend.updateUserPermissions('ADM001', { issueStock: false }),
+      /retains full system permissions/,
+    );
+
+    // Initially STAFF010 has staff defaults (cannot editStockItems or manageOrganization)
+    let staffSession = await backend.login('STAFF010', 'staff-secret-password', 'test');
+    let snapshot = backend.getState();
+    await assert.rejects(
+      backend.commitState(staffSession.user, snapshot.revision, {
+        ...snapshot.state,
+        departments: [
+          ...snapshot.state.departments,
+          { DeptID: 'DEP99', DeptName: 'QA Testing', DeptHeadName: 'QA Lead', DeptHeadEmail: 'qa@example.com' },
+        ],
+      }),
+      /permission to manage departments/,
+    );
+
+    // Super Admin grants manageOrganization to STAFF010
+    const updatedStaff = await backend.updateUserPermissions('STAFF010', { manageOrganization: true });
+    assert.equal(updatedStaff.Permissions?.manageOrganization, true);
+    assert.equal(updatedStaff.Permissions?.deleteStockItems, false);
+
+    // Re-authenticate or check live session refresh; live session user in backend.getSession reads latest account
+    const liveStaff = backend.getSession(staffSession.token)!;
+    assert.equal(liveStaff.Permissions?.manageOrganization, true);
+
+    snapshot = backend.getState();
+    const committedDept = await backend.commitState(liveStaff, snapshot.revision, {
+      ...snapshot.state,
+      departments: [
+        ...snapshot.state.departments,
+        { DeptID: 'DEP99', DeptName: 'QA Testing', DeptHeadName: 'QA Lead', DeptHeadEmail: 'qa@example.com' },
+      ],
+    });
+    assert.equal(committedDept.revision, snapshot.revision + 1);
+
+    // STAFF010 still cannot delete stock items without deleteStockItems permission
+    await assert.rejects(
+      backend.commitState(liveStaff, committedDept.revision, {
+        ...committedDept.state,
+        stockItems: committedDept.state.stockItems.slice(1),
+      }),
+      /permission to delete stock items/,
+    );
+
+    // Super Admin restricts MGR010 from issueStock
+    const updatedMgr = await backend.updateUserPermissions('MGR010', { issueStock: false });
+    assert.equal(updatedMgr.Permissions?.issueStock, false);
+
+    const mgrSession = await backend.login('MGR010', 'manager-secret-password', 'test');
+    const currentSnapshot = backend.getState();
+    await assert.rejects(
+      backend.commitState(mgrSession.user, currentSnapshot.revision, {
+        ...currentSnapshot.state,
+        issuedDocs: [
+          {
+            docType: 'ISSUE',
+            slipNumber: 'SLIP-9999',
+            deptID: 'DEP01',
+            deptName: 'Sales',
+            deptHeadName: 'Lead',
+            deptHeadEmail: 'lead@example.com',
+            timestamp: new Date().toISOString(),
+            issuerID: 'MGR010',
+            issuerName: 'Permission Test Manager',
+            items: [{ ItemID: currentSnapshot.state.stockItems[0].ItemID, ItemName: currentSnapshot.state.stockItems[0].ItemName, Category: 'Stationery', Qty: 1 }],
+            pdfFileName: 'test.pdf',
+            folderPath: 'Issued_Items',
+            fullSavedPath: 'Issued_Items/test.pdf',
+          },
+          ...currentSnapshot.state.issuedDocs,
+        ],
+      }),
+      /permission to issue stock/,
+    );
+  } finally {
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    await rm(directory, { recursive: true, force: true });
+  }
+});

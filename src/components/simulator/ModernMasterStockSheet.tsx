@@ -417,7 +417,7 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
       )}
 
       {/* Table Controls Bar with 'Table View Options' above Inventory Table */}
-      <div className="hidden sm:flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50/80 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
+      <div className="relative z-30 hidden sm:flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-slate-50/80 dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
         <div className="flex items-center gap-2 text-xs">
           <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />

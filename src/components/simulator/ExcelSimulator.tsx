@@ -84,6 +84,10 @@ import type { VoucherPdfFile } from '../../utils/voucherPdfGenerator';
 import { analyzeReorderInventory } from '../../utils/reorderInventoryAnalysis';
 import type { ReorderItemAnalysis } from '../../utils/reorderInventoryAnalysis';
 import { authApi } from '../../api/inventoryApi';
+import {
+  countAllowedPermissions,
+  hasPermission,
+} from '../../utils/userPermissions';
 
 const ReorderReportModal = React.lazy(() => import('./ReorderReportModal').then((module) => ({ default: module.ReorderReportModal })));
 const PurchaseRequisitionModal = React.lazy(() => import('./PurchaseRequisitionModal').then((module) => ({ default: module.PurchaseRequisitionModal })));
@@ -270,6 +274,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   const [procurementInitialItemId, setProcurementInitialItemId] = useState<string | undefined>(undefined);
   const [procurementInitialItemIds, setProcurementInitialItemIds] = useState<string[] | undefined>(undefined);
   const [procurementInitialDeliveryMode, setProcurementInitialDeliveryMode] = useState<'single' | 'bulkQueue' | 'bulkGrid' | undefined>(undefined);
+  const [selectedUserIdForModal, setSelectedUserIdForModal] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<ItemCategory[]>([]);
@@ -419,6 +424,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canDirectAdjust && !canSubmitAdjustReq) {
+      showToast('Permission Restricted', 'error', 'Your account does not have stock adjustment permissions.');
+      return;
+    }
     const itemIds = targetItems.map((i) => i.ItemID);
     setSelectedStockItemIds(itemIds);
     setProcurementInitialTab('adjustment');
@@ -435,6 +444,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canEditStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from editing stock items.');
+      return;
+    }
     setSelectedStockItemIds(targetItems.map((i) => i.ItemID));
     setShowBatchUpdateModal(true);
   };
@@ -443,6 +456,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     if (!currentUser) {
       if (onOpenLogin) onOpenLogin();
       else setActiveModal('login');
+      return;
+    }
+    if (!canReceiveStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from receiving stock deliveries.');
       return;
     }
     setProcurementInitialTab('delivery');
@@ -464,6 +481,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canIssueStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from issuing stock.');
+      return;
+    }
     setProcurementInitialTab('issue');
     const ids = targetItems.map((i) => i.ItemID);
     setProcurementInitialItemId(ids[0]);
@@ -477,6 +498,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canEditStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from editing stock items.');
+      return;
+    }
     setProcurementInitialTab('editStockItem');
     setProcurementInitialItemId(item.ItemID);
     setProcurementInitialItemIds([item.ItemID]);
@@ -484,6 +509,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleExportItemFromContext = (targetItems: StockItem[]) => {
+    if (currentUser && !canExportReports) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from exporting stock reports.');
+      return;
+    }
     if (!targetItems.length) return;
     const headers = ['ItemID', 'ItemName', 'Category', 'Qty', 'Unit', 'ReorderLevel', 'StockStatus'];
     const rows = targetItems.map((item) => {
@@ -522,6 +551,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canDirectAdjust && !canSubmitAdjustReq) {
+      showToast('Permission Restricted', 'error', 'Your account does not have stock adjustment permissions.');
+      return;
+    }
     setProcurementInitialTab('adjustment');
     setProcurementInitialItemId(item.ItemID);
     setProcurementInitialItemIds([item.ItemID]);
@@ -529,24 +562,71 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     setSelectedStockItemIds([item.ItemID]);
   };
 
-  // Superior Admin check
+  // Superior Admin & granular permission checks
   const isSuperiorAdmin = currentUser?.IssuerID === 'ADM001';
+  const canCreateStock = hasPermission(currentUser, 'createStockItems');
+  const canEditStock = hasPermission(currentUser, 'editStockItems');
+  const canDeleteStock = hasPermission(currentUser, 'deleteStockItems');
+  const canReceiveStock = hasPermission(currentUser, 'receiveStock');
+  const canIssueStock = hasPermission(currentUser, 'issueStock');
+  const canDirectAdjust = hasPermission(currentUser, 'directStockAdjustment');
+  const canSubmitAdjustReq = hasPermission(currentUser, 'submitAdjustmentRequests');
+  const canApproveAdjustReq = hasPermission(currentUser, 'approveAdjustmentRequests');
+  const canManageOrg = hasPermission(currentUser, 'manageOrganization');
+  const canManageBackups = hasPermission(currentUser, 'manageBackups');
+  const canExportReports = hasPermission(currentUser, 'exportReports');
+
+  const isProcurementTabPermitted = (tab: ProcurementTabType): boolean => {
+    switch (tab) {
+      case 'createStock':
+        return canCreateStock;
+      case 'editStockItem':
+        return canEditStock || canDeleteStock;
+      case 'delivery':
+        return canReceiveStock;
+      case 'issue':
+        return canIssueStock;
+      case 'departments':
+        return canManageOrg;
+      case 'adjustment':
+        return true;
+      default:
+        return true;
+    }
+  };
 
   // Listen to external sidebar actions
   React.useEffect(() => {
     if (!externalAction) return;
 
     if (externalAction.type === 'NAVIGATE_SHEET' && externalAction.sheet) {
-      setActiveSheet(externalAction.sheet);
+      if (externalAction.sheet === 'Admin_Config' && !isSuperiorAdmin) {
+        showToast('Permission Restricted', 'error', 'User Accounts & Config are restricted to Superior Admin.');
+      } else if (externalAction.sheet === 'Adjustment_Hub' && !canApproveAdjustReq) {
+        showToast('Permission Restricted', 'error', 'Adjustment Hub requires approval permissions.');
+      } else {
+        setActiveSheet(externalAction.sheet);
+      }
     } else if (externalAction.type === 'OPEN_TAB' && externalAction.tab) {
-      setProcurementInitialTab(externalAction.tab);
-      setProcurementInitialItemId(undefined);
-      setProcurementInitialItemIds(undefined);
-      setProcurementInitialDeliveryMode(externalAction.subMode);
-      setActiveModal('procurement');
+      if (!isProcurementTabPermitted(externalAction.tab)) {
+        showToast('Permission Restricted', 'error', 'This operation is restricted for your user account.');
+      } else {
+        setProcurementInitialTab(externalAction.tab);
+        setProcurementInitialItemId(undefined);
+        setProcurementInitialItemIds(undefined);
+        setProcurementInitialDeliveryMode(externalAction.subMode);
+        setActiveModal('procurement');
+      }
     } else if (externalAction.type === 'OPEN_MODAL' && externalAction.modal) {
       if (externalAction.modal === 'folderConfig') {
-        setShowFolderConfigModal(true);
+        if (isSuperiorAdmin) setShowFolderConfigModal(true);
+        else showToast('Permission Restricted', 'error', 'File repository paths are restricted to Superior Admin.');
+      } else if (externalAction.modal === 'backupRecovery') {
+        handleOpenBackupRecovery();
+      } else if (externalAction.modal === 'userManagement' && !isSuperiorAdmin) {
+        showToast('Permission Restricted', 'error', 'User permissions management is restricted to Superior Admin.');
+      } else if (externalAction.modal === 'superiorAdjustmentManager' && !canApproveAdjustReq) {
+        setActiveModal('adjustmentRequests');
       } else if (externalAction.modal === 'issuedArchive') {
         setActiveModal('issuedArchive');
       } else {
@@ -557,14 +637,16 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     if (onClearExternalAction) {
       onClearExternalAction();
     }
-  }, [externalAction, onClearExternalAction]);
+  }, [externalAction, onClearExternalAction, isSuperiorAdmin, canApproveAdjustReq, canCreateStock, canEditStock, canDeleteStock, canReceiveStock, canIssueStock, canManageOrg, canManageBackups]);
 
-  // Guard Admin_Config & Adjustment_Hub sheets: Rachel Pickard (ADM001) ONLY
+  // Guard Admin_Config & Adjustment_Hub sheets
   React.useEffect(() => {
-    if ((activeSheet === 'Admin_Config' || activeSheet === 'Adjustment_Hub') && !isSuperiorAdmin) {
+    if (activeSheet === 'Admin_Config' && !isSuperiorAdmin) {
+      setActiveSheet('Master_Stock');
+    } else if (activeSheet === 'Adjustment_Hub' && !canApproveAdjustReq) {
       setActiveSheet('Master_Stock');
     }
-  }, [currentUser, isSuperiorAdmin, activeSheet]);
+  }, [currentUser, isSuperiorAdmin, canApproveAdjustReq, activeSheet]);
 
   // Sync active sheet changes with parent application
   React.useEffect(() => {
@@ -572,22 +654,33 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   }, [activeSheet, onActiveSheetChange]);
 
   const handleSheetTabClick = (sheet: 'Master_Stock' | 'Movement_Log' | 'Adjustment_Hub' | 'Admin_Config') => {
-    if ((sheet === 'Admin_Config' || sheet === 'Adjustment_Hub') && !isSuperiorAdmin) {
+    if (sheet === 'Admin_Config' && !isSuperiorAdmin) {
       if (!currentUser) {
         if (onOpenLogin) onOpenLogin();
         else setActiveModal('login');
         return;
       }
-      alert("Access Restricted: Only Rachel Pickard (Procurement Manager / Superior Admin) can access this workspace. Standard staff accounts must use the 'Request Adjustment' form to submit stock discrepancy lists.");
+      showToast('Access Restricted', 'error', 'Admin_Config is restricted to Superior Admin (ADM001).');
+      return;
+    }
+    if (sheet === 'Adjustment_Hub' && !canApproveAdjustReq) {
+      if (!currentUser) {
+        if (onOpenLogin) onOpenLogin();
+        else setActiveModal('login');
+        return;
+      }
+      showToast('Access Restricted', 'error', 'Adjustment_Hub requires adjustment approval permission.');
       return;
     }
     setActiveSheet(sheet);
   };
 
-  // Determine available sheet tabs (Adjustment_Hub and Admin_Config are available when Rachel Pickard ADM001 is logged in)
-  const availableSheets: ('Master_Stock' | 'Movement_Log' | 'Adjustment_Hub' | 'Admin_Config')[] = 
+  // Determine available sheet tabs
+  const availableSheets: ('Master_Stock' | 'Movement_Log' | 'Adjustment_Hub' | 'Admin_Config')[] =
     isSuperiorAdmin
       ? ['Master_Stock', 'Movement_Log', 'Adjustment_Hub', 'Admin_Config']
+      : canApproveAdjustReq
+      ? ['Master_Stock', 'Movement_Log', 'Adjustment_Hub']
       : ['Master_Stock', 'Movement_Log'];
 
   // Issue flow temporary state
@@ -627,8 +720,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     onSuperiorManager: () => {
       if (!currentUser) {
         setActiveModal('login');
-      } else {
+      } else if (canApproveAdjustReq) {
         setActiveModal('superiorAdjustmentManager');
+      } else {
+        setActiveModal('adjustmentRequests');
       }
     },
     onEscape: () => {
@@ -661,13 +756,17 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     if (!currentUser) {
       if (onOpenLogin) onOpenLogin();
       else setActiveModal('login');
-    } else {
-      setProcurementInitialTab(tab);
-      setProcurementInitialItemId(undefined);
-      setProcurementInitialItemIds(undefined);
-      setProcurementInitialDeliveryMode(undefined);
-      setActiveModal('procurement');
+      return;
     }
+    if (!isProcurementTabPermitted(tab)) {
+      showToast('Permission Restricted', 'error', 'This operation is restricted by Superior Admin permissions.');
+      return;
+    }
+    setProcurementInitialTab(tab);
+    setProcurementInitialItemId(undefined);
+    setProcurementInitialItemIds(undefined);
+    setProcurementInitialDeliveryMode(undefined);
+    setActiveModal('procurement');
   };
 
   const handleLoginSuccess = async (user: AdminUser, password: string) => {
@@ -678,6 +777,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleSelectNavOption = (option: ProcurementTabType) => {
+    if (!isProcurementTabPermitted(option)) {
+      showToast('Permission Restricted', 'error', 'This operation is restricted by Superior Admin permissions.');
+      return;
+    }
     setProcurementInitialTab(option);
     setProcurementInitialItemId(undefined);
     setProcurementInitialItemIds(undefined);
@@ -849,15 +952,15 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     setShowFolderConfigModal(true);
   };
 
-  // Backup & Disaster Recovery Access Control Handler: Superior Admin Only
+  // Backup & Disaster Recovery Access Control Handler
   const handleOpenBackupRecovery = () => {
     if (!currentUser) {
       setActiveModal('login');
       return;
     }
-    if (!isSuperiorAdmin) {
+    if (!canManageBackups) {
       setSecurityAlert(
-        "Access Denied: The Backup & Disaster Recovery Center is restricted strictly to Rachel Pickard (Procurement Manager / Superior Admin - ADM001). Standard staff accounts cannot access backup vault archives or trigger system restorations."
+        "Access Denied: Backup & Disaster Recovery is restricted for your user account. Contact Rachel Pickard (ADM001) to request backup permission."
       );
       setTimeout(() => setSecurityAlert(null), 6000);
       return;
@@ -989,6 +1092,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canReceiveStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from receiving stock.');
+      return;
+    }
     if (items.length === 0) return;
     const deliveryItems: BulkDeliveryReviewItem[] = items.map((i) => ({
       itemId: i.ItemID,
@@ -1116,6 +1223,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
+    if (!canIssueStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from issuing stock.');
+      return;
+    }
     setBulkIssueModalItems(items);
     setShowBulkIssueVoucherModal(true);
   };
@@ -1124,6 +1235,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     if (!currentUser) {
       if (onOpenLogin) onOpenLogin();
       else setActiveModal('login');
+      return;
+    }
+    if (!canDirectAdjust && !canSubmitAdjustReq) {
+      showToast('Permission Restricted', 'error', 'Your account does not have stock adjustment permissions.');
       return;
     }
     if (items.length === 0) return;
@@ -1141,6 +1256,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
     reorderLevel?: number;
     reorderLevelDelta?: number;
   }) => {
+    if (!canEditStock) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from editing stock items.');
+      return;
+    }
     selectedStockItems.forEach((item) => {
       const updated = { ...item };
       if (updates.category) updated.Category = updates.category;
@@ -1156,6 +1275,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleExportSelectedCsv = () => {
+    if (currentUser && !canExportReports) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from exporting stock reports.');
+      return;
+    }
     if (selectedStockItems.length === 0) return;
     const headers = ['ItemID', 'ItemName', 'Category', 'AvailableQty', 'Unit', 'ReorderLevel', 'StockStatus'];
     const rows = selectedStockItems.map((i) => {
@@ -1187,6 +1310,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleCopySelectedClipboard = () => {
+    if (currentUser && !canExportReports) {
+      showToast('Permission Restricted', 'error', 'Your account is restricted from copying stock reports.');
+      return;
+    }
     if (selectedStockItems.length === 0) return;
     const header = 'ItemID\tItemName\tCategory\tAvailableQty\tUnit\tReorderLevel\tStockStatus';
     const lines = selectedStockItems.map((i) => {
@@ -1208,8 +1335,8 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
-    if (!isSuperiorAdmin) {
-      alert('Access Denied: Only Administrator Rachel Pickard (ADM001) can permanently delete stock items.');
+    if (!canDeleteStock) {
+      showToast('Permission Restricted', 'error', 'Your user account does not have permission to delete stock items.');
       return;
     }
     setShowBulkDeleteModal(true);
@@ -1222,8 +1349,8 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       else setActiveModal('login');
       return;
     }
-    if (!isSuperiorAdmin) {
-      showToast('Access Restricted', 'error', 'Stock deletion is strictly restricted to Superior Admin ADM001 Rachel Pickard.');
+    if (!canDeleteStock) {
+      showToast('Access Restricted', 'error', 'Your user account does not have permission to delete stock items.');
       return;
     }
     if (window.confirm(`Permanently delete stock item ${item.ItemID} ("${item.ItemName}") from Master_Stock?\n\nThis will remove the item record from the active inventory database.`)) {
@@ -1235,6 +1362,10 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleConfirmBulkDelete = () => {
+    if (!canDeleteStock) {
+      showToast('Access Restricted', 'error', 'Your user account does not have permission to delete stock items.');
+      return;
+    }
     if (onDeleteStockItem) {
       selectedStockItems.forEach((i) => onDeleteStockItem(i.ItemID));
     }
@@ -1456,6 +1587,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
               filteredCount={filteredStock.length}
               belowThresholdCount={belowSafetyThresholdCount}
               onNewStockItem={() => guardWrite(() => handleOpenProcurementTab('createStock'))}
+              canCreateStock={canCreateStock}
               isReadOnly={!currentUser}
             />
           </div>
@@ -1478,11 +1610,23 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                 onBulkRestock={(items) => handleTriggerBulkRestock(items, 'BRV')}
                 onBulkIssue={handleTriggerBulkIssue}
                 onBulkAdjustment={handleTriggerBulkAdjustment}
-                onOpenBatchUpdateModal={() => setShowBatchUpdateModal(true)}
+                onOpenBatchUpdateModal={() => {
+                  if (!canEditStock) {
+                    showToast('Permission Restricted', 'error', 'Your account is restricted from batch editing stock items.');
+                    return;
+                  }
+                  setShowBatchUpdateModal(true);
+                }}
                 onExportSelectedCsv={handleExportSelectedCsv}
                 onCopySelectedClipboard={handleCopySelectedClipboard}
                 onBulkDelete={onDeleteStockItem ? handleBulkDelete : undefined}
                 isSuperiorAdmin={isSuperiorAdmin}
+                canBulkIssue={canIssueStock}
+                canBulkReceive={canReceiveStock}
+                canBulkAdjust={canDirectAdjust || canSubmitAdjustReq}
+                canBulkEdit={canEditStock}
+                canBulkDelete={canDeleteStock}
+                canExportReports={canExportReports}
               />
             </div>
           )}
@@ -1520,7 +1664,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
           )}
 
           {/* Table Controls Bar with 'Multi-Select Mode' & 'Table View Options' above Inventory Table */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-xl border border-slate-300 dark:border-slate-700 shadow-2xs shrink-0">
+          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-xl border border-slate-300 dark:border-slate-700 shadow-2xs shrink-0">
             <div className="flex items-center gap-2 text-xs">
               <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
@@ -2361,14 +2505,18 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <h4 className="text-xs font-bold text-teal-700 dark:text-teal-400 font-mono uppercase flex items-center gap-1.5">
-                    <Shield className="w-4 h-4" /> Admin_Config Table 1: Authorized Issuers
+                    <Shield className="w-4 h-4" /> Admin_Config Table 1: Registered User Accounts &amp; Permissions
                   </h4>
                   <button
-                    onClick={() => setActiveModal('userManagement')}
-                    className="flex items-center space-x-1.5 px-3 py-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-500 text-white font-bold rounded-lg text-xs shadow-xs transition"
+                    type="button"
+                    onClick={() => {
+                      setSelectedUserIdForModal(null);
+                      setActiveModal('userManagement');
+                    }}
+                    className="flex items-center space-x-1.5 px-3 py-1 bg-amber-600 hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-500 text-white font-bold rounded-lg text-xs shadow-xs transition cursor-pointer whitespace-nowrap"
                   >
                     <Shield className="w-3.5 h-3.5" />
-                    <span>User Management CRUD (Rachel Pickard Only)</span>
+                    <span>Manage User Accounts &amp; Permissions</span>
                   </button>
                 </div>
                 <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-slate-900 shadow-xs">
@@ -2378,25 +2526,60 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                         <th className="p-2.5 border-r border-slate-200 dark:border-slate-700">Issuer Work ID</th>
                         <th className="p-2.5 border-r border-slate-200 dark:border-slate-700">Issuer Name</th>
                         <th className="p-2.5 border-r border-slate-200 dark:border-slate-700">Role</th>
+                        <th className="p-2.5 border-r border-slate-200 dark:border-slate-700">Status</th>
+                        <th className="p-2.5 border-r border-slate-200 dark:border-slate-700">Permissions</th>
+                        <th className="p-2.5 text-center">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-slate-800 dark:text-slate-200">
                       <AnimatePresence mode="popLayout" initial={false}>
-                        {safeAdmins.map((adm) => (
-                          <motion.tr
-                            key={adm.IssuerID}
-                            layout
-                            initial={{ opacity: 0, y: -6 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, scale: 0.95 }}
-                            transition={{ duration: 0.18 }}
-                            className="hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                          >
-                            <td className="p-2.5 font-mono font-bold text-amber-700 dark:text-amber-400 border-r border-slate-200 dark:border-slate-800">{adm.IssuerID}</td>
-                            <td className="p-2.5 font-bold border-r border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">{adm.IssuerName}</td>
-                            <td className="p-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">{adm.Role}</td>
-                          </motion.tr>
-                        ))}
+                        {safeAdmins.map((adm) => {
+                          const permSummary = countAllowedPermissions(adm);
+                          return (
+                            <motion.tr
+                              key={adm.IssuerID}
+                              layout
+                              initial={{ opacity: 0, y: -6 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0, scale: 0.95 }}
+                              transition={{ duration: 0.18 }}
+                              onClick={() => {
+                                setSelectedUserIdForModal(adm.IssuerID);
+                                setActiveModal('userManagement');
+                              }}
+                              className="hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer"
+                              title={`Click to assign or restrict system permissions for ${adm.IssuerName}`}
+                            >
+                              <td className="p-2.5 font-mono font-bold text-amber-700 dark:text-amber-400 border-r border-slate-200 dark:border-slate-800">{adm.IssuerID}</td>
+                              <td className="p-2.5 font-bold border-r border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">{adm.IssuerName}</td>
+                              <td className="p-2.5 text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-800">{adm.Role}</td>
+                              <td className="p-2.5 border-r border-slate-200 dark:border-slate-800">
+                                <span className={`font-semibold text-[11px] ${adm.Active ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
+                                  {adm.Active ? 'Active' : 'Blocked'}
+                                </span>
+                              </td>
+                              <td className="p-2.5 border-r border-slate-200 dark:border-slate-800 font-mono text-[11px] tabular-nums">
+                                <span className="font-bold text-teal-700 dark:text-teal-300">
+                                  {permSummary.allowed}/{permSummary.total}
+                                </span>{' '}
+                                <span className="text-slate-500 dark:text-slate-400">Allowed</span>
+                              </td>
+                              <td className="p-2.5 text-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedUserIdForModal(adm.IssuerID);
+                                    setActiveModal('userManagement');
+                                  }}
+                                  className="px-2.5 py-1 bg-teal-600 hover:bg-teal-500 text-white rounded-md text-[11px] font-bold transition whitespace-nowrap cursor-pointer"
+                                >
+                                  Assign Permissions
+                                </button>
+                              </td>
+                            </motion.tr>
+                          );
+                        })}
                       </AnimatePresence>
                     </tbody>
                   </table>
@@ -2591,8 +2774,8 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
             </div>
           )}
 
-          {/* 4D. ADJUSTMENT_HUB / ADMIN DASHBOARD SHEET (Superior Admin Rachel Pickard ONLY) */}
-          {activeSheet === 'Adjustment_Hub' && isSuperiorAdmin && (
+          {/* 4D. ADJUSTMENT_HUB / ADMIN DASHBOARD SHEET */}
+          {activeSheet === 'Adjustment_Hub' && canApproveAdjustReq && (
             <div className="space-y-4">
               <AdminDashboardView
                 currentUser={currentUser}
@@ -2611,40 +2794,40 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         {/* 5. EXCEL SHEET TABS (BOTTOM) - Master_Stock and Movement_Log removed to eliminate redundancy with sidebar navigation */}
         <div className="bg-slate-100 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center justify-between text-xs select-none">
           <div className="flex items-center space-x-1">
+            {canApproveAdjustReq && (
+              <button
+                key="Adjustment_Hub"
+                onClick={() => handleSheetTabClick('Adjustment_Hub')}
+                className={`px-4 py-1.5 rounded-t-lg font-mono text-xs font-semibold transition border-t-2 flex items-center gap-1.5 ${
+                  activeSheet === 'Adjustment_Hub'
+                    ? 'bg-white dark:bg-slate-950 text-teal-700 dark:text-teal-400 border-teal-600 dark:border-teal-400 shadow-xs'
+                    : 'bg-slate-200/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border-transparent'
+                }`}
+                title="Adjustment_Hub"
+              >
+                <SlidersHorizontal className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
+                <span>Adjustment_Hub</span>
+                {pendingRequestsCount > 0 && (
+                  <span className="px-1.5 py-0.2 bg-amber-400 text-rose-950 rounded-full text-[9px] font-black animate-pulse font-mono">
+                    {pendingRequestsCount}
+                  </span>
+                )}
+              </button>
+            )}
             {isSuperiorAdmin && (
-              <>
-                <button
-                  key="Adjustment_Hub"
-                  onClick={() => handleSheetTabClick('Adjustment_Hub')}
-                  className={`px-4 py-1.5 rounded-t-lg font-mono text-xs font-semibold transition border-t-2 flex items-center gap-1.5 ${
-                    activeSheet === 'Adjustment_Hub'
-                      ? 'bg-white dark:bg-slate-950 text-teal-700 dark:text-teal-400 border-teal-600 dark:border-teal-400 shadow-xs'
-                      : 'bg-slate-200/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border-transparent'
-                  }`}
-                  title="Adjustment_Hub"
-                >
-                  <SlidersHorizontal className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0" />
-                  <span>Adjustment_Hub</span>
-                  {pendingRequestsCount > 0 && (
-                    <span className="px-1.5 py-0.2 bg-amber-400 text-rose-950 rounded-full text-[9px] font-black animate-pulse font-mono">
-                      {pendingRequestsCount}
-                    </span>
-                  )}
-                </button>
-                <button
-                  key="Admin_Config"
-                  onClick={() => handleSheetTabClick('Admin_Config')}
-                  className={`px-4 py-1.5 rounded-t-lg font-mono text-xs font-semibold transition border-t-2 flex items-center gap-1.5 ${
-                    activeSheet === 'Admin_Config'
-                      ? 'bg-white dark:bg-slate-950 text-teal-700 dark:text-teal-400 border-teal-600 dark:border-teal-400 shadow-xs'
-                      : 'bg-slate-200/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border-transparent'
-                  }`}
-                  title="Admin_Config"
-                >
-                  <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span>Admin_Config</span>
-                </button>
-              </>
+              <button
+                key="Admin_Config"
+                onClick={() => handleSheetTabClick('Admin_Config')}
+                className={`px-4 py-1.5 rounded-t-lg font-mono text-xs font-semibold transition border-t-2 flex items-center gap-1.5 ${
+                  activeSheet === 'Admin_Config'
+                    ? 'bg-white dark:bg-slate-950 text-teal-700 dark:text-teal-400 border-teal-600 dark:border-teal-400 shadow-xs'
+                    : 'bg-slate-200/70 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border-transparent'
+                }`}
+                title="Admin_Config"
+              >
+                <Crown className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Admin_Config</span>
+              </button>
             )}
             <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400 flex items-center gap-1.5 ml-1">
               <Layers className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
@@ -2673,7 +2856,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
           issuerName={currentUser.IssuerName}
           issuerId={currentUser.IssuerID}
           onSelectOption={handleSelectNavOption}
-          onOpenBackupRecovery={isSuperiorAdmin ? handleOpenBackupRecovery : undefined}
+          onOpenBackupRecovery={canManageBackups ? handleOpenBackupRecovery : undefined}
           onOpenReorderReport={() => setActiveModal('reorderReport')}
           belowThresholdCount={belowSafetyThresholdCount}
           onClose={() => {
@@ -2838,11 +3021,15 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         <UserManagementModal
           currentUser={currentUser}
           admins={admins}
+          initialSelectedUserId={selectedUserIdForModal}
           onAddAdmin={onAddAdmin}
           onUpdateAdmin={onUpdateAdmin}
           onResetPassword={onResetAdminPassword}
           onDeleteAdmin={onDeleteAdmin}
-          onClose={() => setActiveModal('none')}
+          onClose={() => {
+            setSelectedUserIdForModal(null);
+            setActiveModal('none');
+          }}
         />
       )}
 
@@ -2902,8 +3089,8 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
         </React.Suspense>
       )}
 
-      {/* Backup & Disaster Recovery Center Modal (Strictly Superior Admin ADM001 Only) */}
-      {activeModal === 'backupRecovery' && isSuperiorAdmin && (
+      {/* Backup & Disaster Recovery Center Modal (Permitted Users Only) */}
+      {activeModal === 'backupRecovery' && canManageBackups && (
         <BackupRecoveryModal
           isOpen={true}
           backups={backups}

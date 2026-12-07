@@ -40,6 +40,7 @@ interface StockSearchBarProps {
   belowThresholdCount?: number;
   onOpenReorderReport?: () => void;
   onNewStockItem?: () => void;
+  canCreateStock?: boolean;
   isReadOnly?: boolean;
   placeholder?: string;
   className?: string;
@@ -65,6 +66,7 @@ export const StockSearchBar: React.FC<StockSearchBarProps> = ({
   belowThresholdCount: _belowThresholdCount,
   onOpenReorderReport: _onOpenReorderReport,
   onNewStockItem,
+  canCreateStock = true,
   isReadOnly = false,
   placeholder = 'Multi-facet search: Type text, or use tags like status:low, cat:cleaning, ST-001..ST-020...',
   className = '',
@@ -207,21 +209,43 @@ export const StockSearchBar: React.FC<StockSearchBarProps> = ({
           </span>
         </div>
 
-        {/* + New Stock Item Button (Replacing Reorder Report button per directive) */}
+        {/* + New Stock Item Button */}
         {onNewStockItem && (
           <button
             id="search-bar-new-stock-btn"
             type="button"
+            disabled={!isReadOnly && !canCreateStock}
             onClick={onNewStockItem}
-            className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow-xs transition shrink-0 cursor-pointer ${
+            className={`flex items-center space-x-1.5 px-3.5 py-2 rounded-lg text-xs font-bold shadow-xs transition shrink-0 whitespace-nowrap ${
               isReadOnly
-                ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700'
-                : 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white'
+                ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 cursor-pointer'
+                : !canCreateStock
+                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-300 dark:border-slate-700 cursor-not-allowed'
+                : 'bg-teal-600 hover:bg-teal-700 dark:bg-teal-500 dark:hover:bg-teal-600 text-white cursor-pointer'
             }`}
-            title={isReadOnly ? 'Log in to create and register new inventory stock items' : 'Create and register a new inventory stock item'}
+            title={
+              isReadOnly
+                ? 'Log in to create and register new inventory stock items'
+                : !canCreateStock
+                ? 'Creating new stock items is restricted for your account'
+                : 'Create and register a new inventory stock item'
+            }
           >
-            {isReadOnly ? <Lock className="w-3.5 h-3.5 text-amber-400" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>+ New Stock Item {isReadOnly && <span className="text-[10px] opacity-80">(Log In)</span>}</span>
+            {isReadOnly ? (
+              <Lock className="w-3.5 h-3.5 text-amber-400" />
+            ) : !canCreateStock ? (
+              <Lock className="w-3.5 h-3.5 text-slate-400" />
+            ) : (
+              <Plus className="w-3.5 h-3.5" />
+            )}
+            <span>
+              + New Stock Item{' '}
+              {isReadOnly ? (
+                <span className="text-[10px] opacity-80">(Log In)</span>
+              ) : !canCreateStock ? (
+                <span className="text-[10px] opacity-80">(Restricted)</span>
+              ) : null}
+            </span>
           </button>
         )}
       </div>

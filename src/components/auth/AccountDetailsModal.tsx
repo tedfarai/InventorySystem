@@ -1,22 +1,25 @@
 import React, { useState } from 'react';
 import {
   User,
-  Shield,
   KeyRound,
   CheckCircle2,
   Lock,
   Eye,
   EyeOff,
   Crown,
-  Building2,
-  Activity,
-  X,
   AlertTriangle,
   BadgeCheck,
   Check,
+  ShieldCheck,
 } from 'lucide-react';
 import { AdminUser } from '../../types';
 import { DraggableResizableModal } from '../common/DraggableResizableModal';
+import { DesktopWindowTitleBar } from '../common/DesktopWindowTitleBar';
+import {
+  PERMISSION_DEFINITIONS,
+  countAllowedPermissions,
+  resolveUserPermissions,
+} from '../../utils/userPermissions';
 
 interface AccountDetailsModalProps {
   isOpen: boolean;
@@ -45,6 +48,8 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
   if (!isOpen || !currentUser) return null;
 
   const isSuperiorAdmin = currentUser.IssuerID === 'ADM001';
+  const resolvedPermissions = resolveUserPermissions(currentUser);
+  const permissionCounts = countAllowedPermissions(currentUser);
 
   const getInitials = (name?: string) => {
     if (!name) return 'PE';
@@ -95,8 +100,9 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
       setTimeout(() => {
         setSuccessMsg('');
       }, 3000);
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to update account password.');
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to update account password.';
+      setErrorMsg(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -104,135 +110,187 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
 
   return (
     <DraggableResizableModal
+      isOpen={isOpen}
       onClose={onClose}
       modalId="account-details-modal"
-      className="w-full max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-auto"
+      zIndex="z-50"
+      defaultWidthRatio={0.7}
+      defaultHeightRatio={0.94}
+      minWidth={440}
+      minHeight={380}
+      showControls={false}
+      closeOnEsc={true}
+      title="User Account & Profile"
+      minimizedLabel={`User Profile — ${currentUser.IssuerName}`}
+      aria-label="User Account & Profile"
+      className="bg-slate-50 dark:bg-slate-950 rounded-xl shadow-2xl border-2 border-emerald-600/80 overflow-hidden flex flex-col"
     >
-      {/* Header */}
-      <div
-        data-drag-handle="true"
-        className="p-4 sm:p-5 bg-gradient-to-r from-emerald-700 via-teal-800 to-slate-900 text-white flex items-center justify-between cursor-grab active:cursor-grabbing select-none shrink-0"
-      >
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center font-bold">
-            <User className="w-5 h-5 text-emerald-200" />
+      {/* Desktop Title Bar with Folder Icon/Name (Left) & Window Controls (Far Top-Right) */}
+      <DesktopWindowTitleBar
+        accentTone="emerald"
+        folderLabel="User Profile"
+        folderTooltip="Paramount Exports User Account & Security Profile"
+        windowTitle="User Account & Profile"
+        headerIcon={<User className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />}
+        onClose={onClose}
+        closeTitle="Close User Account & Profile"
+        closeAriaLabel="Close User Account & Profile"
+      />
+
+      {/* Compact Identity Sub-Header */}
+      <div className="bg-gradient-to-r from-emerald-800 via-teal-800 to-slate-900 text-white px-5 py-3.5 border-b border-emerald-700/60 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center font-extrabold text-sm text-white shrink-0">
+            {getInitials(currentUser.IssuerName)}
           </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-bold">User Account &amp; Profile</h2>
-            <p className="text-xs text-emerald-100">Identity details and security credentials</p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-white truncate">
+                {currentUser.IssuerName}
+              </h2>
+              {isSuperiorAdmin && (
+                <Crown className="w-4 h-4 text-amber-300 shrink-0" aria-label="Superior Administrator" />
+              )}
+            </div>
+            <div className="text-xs text-emerald-100/85 flex items-center gap-1.5 truncate">
+              <span className="font-mono font-semibold">{currentUser.IssuerID}</span>
+              <span aria-hidden="true">·</span>
+              <span className="truncate">{currentUser.Role || 'Authorized Staff'}</span>
+              {isSuperiorAdmin && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="text-amber-200 font-semibold whitespace-nowrap">Superior Admin</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
-        <button
-          onClick={onClose}
-          className="p-1.5 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          aria-label="Close"
-        >
-          <X className="w-5 h-5" />
-        </button>
+
+        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-200 shrink-0 whitespace-nowrap">
+          <BadgeCheck className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+          <span>Active Account</span>
+        </div>
       </div>
 
-      {/* Content Body */}
-      <div className="p-5 sm:p-6 overflow-y-auto space-y-6 flex-1 min-h-0">
-          {/* Section 1: User Account Profile Details */}
-          <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl space-y-4">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center space-x-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-extrabold text-base shadow-sm">
-                  {getInitials(currentUser.IssuerName)}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                      {currentUser.IssuerName}
-                    </h3>
-                    {isSuperiorAdmin && (
-                      <span className="inline-flex items-center gap-0.5 px-2 py-0.5 bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 rounded-full text-[10px] font-bold">
-                        <Crown className="w-3 h-3 text-amber-500" />
-                        <span>Superior Admin</span>
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
-                    <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-950/80 px-1.5 py-0.5 rounded text-[11px]">
-                      {currentUser.IssuerID}
-                    </span>
-                    <span>{currentUser.Role}</span>
-                  </div>
-                </div>
+      {/* Scrollable Container-Responsive Form Workspace */}
+      <div className="@container flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-5xl mx-auto grid grid-cols-1 @[720px]:grid-cols-[1.05fr_0.95fr] gap-5 items-start">
+          {/* Section 1: Account Profile & Permissions */}
+          <section className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-5 shadow-xs">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Identity &amp; Access Profile
+                </h3>
               </div>
-
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold">
-                <BadgeCheck className="w-3.5 h-3.5" />
-                <span>Active Account</span>
-              </div>
+              <span className="font-mono text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                {currentUser.IssuerID}
+              </span>
             </div>
 
             {/* Account Metadata Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 text-xs border-t border-slate-200 dark:border-slate-700">
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                <div className="text-[10px] uppercase font-bold text-slate-400">Access Level</div>
-                <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
-                  {isSuperiorAdmin ? 'Full Master Administrative Privilege' : 'Departmental Staff Operator'}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/70">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Full Name
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {currentUser.IssuerName}
                 </div>
               </div>
-              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                <div className="text-[10px] uppercase font-bold text-slate-400">Database Storage</div>
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/70">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Assigned Role
+                </div>
+                <div className="font-bold text-slate-900 dark:text-white mt-0.5 truncate">
+                  {currentUser.Role || 'Staff'}
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/70">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Access Level
+                </div>
+                <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
+                  {isSuperiorAdmin
+                    ? 'Full Master Administrative Privilege'
+                    : `${permissionCounts.allowed} of ${permissionCounts.total} System Permissions Allowed`}
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/80 dark:border-slate-700/70">
+                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Database Storage
+                </div>
                 <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                   Offline IndexedDB &amp; SQLite 3
                 </div>
               </div>
             </div>
 
-            {/* Privileges Checklist */}
-            <div className="space-y-1.5 pt-1">
-              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                Assigned System Permissions:
+            {/* Dynamic Assigned System Permissions */}
+            <div className="space-y-2.5 pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                  Assigned System Permissions
+                </span>
+                <span className="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+                  {permissionCounts.allowed}/{permissionCounts.total} Allowed
+                </span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                <div className="flex items-center space-x-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Master Stock Ledger View</span>
-                </div>
-                <div className="flex items-center space-x-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Issue Out Requests Generation</span>
-                </div>
-                <div className="flex items-center space-x-1.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Single &amp; Bulk Goods Receipt</span>
-                </div>
-                <div className="flex items-center space-x-1.5">
-                  {isSuperiorAdmin ? (
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Check className="w-3.5 h-3.5 text-amber-500" />
-                  )}
-                  <span>
-                    {isSuperiorAdmin ? 'Direct Count Adjustment' : 'Submit Adjustment Proposal'}
-                  </span>
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                {PERMISSION_DEFINITIONS.map((def) => {
+                  const isAllowed = resolvedPermissions[def.key];
+                  return (
+                    <div
+                      key={def.key}
+                      className={`flex items-center gap-2 p-2 rounded-lg border ${
+                        isAllowed
+                          ? 'bg-emerald-50/60 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-800/60 text-slate-800 dark:text-slate-200'
+                          : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800 text-slate-400 dark:text-slate-500'
+                      }`}
+                    >
+                      {isAllowed ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      ) : (
+                        <Lock className="w-3.5 h-3.5 text-rose-500/80 dark:text-rose-400/80 shrink-0" />
+                      )}
+                      <span className="truncate" title={def.description}>
+                        {def.label}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-          </div>
+          </section>
 
           {/* Section 2: Change Account Password */}
-          <div className="p-4 sm:p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 shadow-xs">
-            <div className="flex items-center space-x-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-              <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <section className="p-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-4 shadow-xs">
+            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <KeyRound className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                 Change Account Password
               </h3>
             </div>
 
             {errorMsg && (
-              <div className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center space-x-2 font-medium">
+              <div
+                role="alert"
+                className="p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2 font-medium"
+              >
                 <AlertTriangle className="w-4 h-4 shrink-0 text-rose-500" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             {successMsg && (
-              <div className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl text-xs flex items-center space-x-2 font-medium">
+              <div
+                role="status"
+                className="p-3 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 rounded-xl text-xs flex items-center gap-2 font-medium"
+              >
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <span>{successMsg}</span>
               </div>
@@ -241,21 +299,26 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
             <form onSubmit={handleChangePassword} className="space-y-3.5">
               {/* Current Password */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="account-current-password"
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                >
                   Current Password
                 </label>
                 <div className="relative">
                   <input
+                    id="account-current-password"
                     type={showCurrentPass ? 'text' : 'password'}
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="Enter existing password..."
                     className="w-full px-3.5 py-2.5 pl-10 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                   />
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                   <button
                     type="button"
                     onClick={() => setShowCurrentPass(!showCurrentPass)}
+                    aria-label={showCurrentPass ? 'Hide current password' : 'Show current password'}
                     className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
                     {showCurrentPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -265,21 +328,26 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
 
               {/* New Password */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="account-new-password"
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                >
                   New Password
                 </label>
                 <div className="relative">
                   <input
+                    id="account-new-password"
                     type={showNewPass ? 'text' : 'password'}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Enter new password (min 12 chars)..."
                     className="w-full px-3.5 py-2.5 pl-10 pr-10 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                   />
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                   <button
                     type="button"
                     onClick={() => setShowNewPass(!showNewPass)}
+                    aria-label={showNewPass ? 'Hide new password' : 'Show new password'}
                     className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
                   >
                     {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -289,41 +357,46 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
 
               {/* Confirm New Password */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <label
+                  htmlFor="account-confirm-password"
+                  className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1"
+                >
                   Confirm New Password
                 </label>
                 <div className="relative">
                   <input
+                    id="account-confirm-password"
                     type={showNewPass ? 'text' : 'password'}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-type new password..."
                     className="w-full px-3.5 py-2.5 pl-10 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 font-mono"
                   />
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3 pointer-events-none" />
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center justify-end space-x-2">
+              <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition cursor-pointer whitespace-nowrap"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-400 text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer flex items-center space-x-1.5"
+                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-400 text-white text-xs font-bold rounded-xl shadow-md transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <KeyRound className="w-4 h-4" />
+                  <KeyRound className="w-4 h-4 shrink-0" />
                   <span>{isSubmitting ? 'Updating...' : 'Update Password'}</span>
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
+      </div>
     </DraggableResizableModal>
   );
 };

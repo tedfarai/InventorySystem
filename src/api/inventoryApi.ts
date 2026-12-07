@@ -196,7 +196,10 @@ export const authApi = {
     });
     setSessionAuthenticated(false);
   },
-  async createUser(user: Pick<AdminUser, 'IssuerID' | 'IssuerName' | 'Role'>, password: string): Promise<AdminUser> {
+  async createUser(
+    user: Pick<AdminUser, 'IssuerID' | 'IssuerName' | 'Role' | 'Permissions'>,
+    password: string
+  ): Promise<AdminUser> {
     const result = await request<{ user: AdminUser }>('/api/admin/users', {
       method: 'POST',
       body: JSON.stringify({
@@ -204,6 +207,7 @@ export const authApi = {
         issuerName: user.IssuerName,
         role: user.Role,
         password,
+        permissions: user.Permissions,
       }),
     });
     return result.user;
@@ -211,8 +215,23 @@ export const authApi = {
   async updateUser(user: AdminUser): Promise<AdminUser> {
     const result = await request<{ user: AdminUser }>(`/api/admin/users/${encodeURIComponent(user.IssuerID)}`, {
       method: 'PATCH',
-      body: JSON.stringify({ issuerName: user.IssuerName, role: user.Role, active: user.Active }),
+      body: JSON.stringify({
+        issuerName: user.IssuerName,
+        role: user.Role,
+        active: user.Active,
+        permissions: user.Permissions,
+      }),
     });
+    return result.user;
+  },
+  async updateUserPermissions(issuerId: string, permissions: NonNullable<AdminUser['Permissions']>): Promise<AdminUser> {
+    const result = await request<{ user: AdminUser }>(
+      `/api/admin/users/${encodeURIComponent(issuerId)}/permissions`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ permissions }),
+      }
+    );
     return result.user;
   },
   async deleteUser(issuerId: string): Promise<void> {

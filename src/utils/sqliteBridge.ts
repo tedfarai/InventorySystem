@@ -24,6 +24,7 @@ import {
   ItemCategory,
   CurrencyCode,
 } from '../types';
+import { parsePermissionsJson, resolveUserPermissions } from './userPermissions';
 import { analyzeSearchQuery, stemWord } from './stemmer';
 import { normalizePriceAndValue, getExchangeRate } from './currencyUtils';
 import {
@@ -291,7 +292,8 @@ class SqliteBridge {
         issuer_name TEXT NOT NULL,
         role TEXT NOT NULL,
         secret_password TEXT NOT NULL,
-        active INTEGER NOT NULL DEFAULT 1
+        active INTEGER NOT NULL DEFAULT 1,
+        permissions TEXT
       );
     `);
 
@@ -462,6 +464,11 @@ class SqliteBridge {
     this.db.run('CREATE INDEX IF NOT EXISTS idx_movement_item ON movement_log(item_id);');
 
     // Safe Schema Migrations for existing databases
+    try {
+      this.db.run('ALTER TABLE admin_users ADD COLUMN permissions TEXT;');
+    } catch {
+      // Column may already exist
+    }
     try {
       this.db.run('ALTER TABLE master_stock ADD COLUMN last_supplier TEXT;');
     } catch {
@@ -643,10 +650,17 @@ class SqliteBridge {
       const adminCount = adminCountRes.length > 0 && adminCountRes[0].values[0] ? (adminCountRes[0].values[0][0] as number) : 0;
       if (adminCount === 0) {
         const adminStmt = this.db.prepare(
-          'INSERT OR REPLACE INTO admin_users (issuer_id, issuer_name, role, secret_password, active) VALUES (?, ?, ?, ?, ?);'
+          'INSERT OR REPLACE INTO admin_users (issuer_id, issuer_name, role, secret_password, active, permissions) VALUES (?, ?, ?, ?, ?, ?);'
         );
         for (const adm of INITIAL_ADMINS) {
-          adminStmt.run([adm.IssuerID, adm.IssuerName, adm.Role, '', adm.Active ? 1 : 0]);
+          adminStmt.run([
+            adm.IssuerID,
+            adm.IssuerName,
+            adm.Role,
+            '',
+            adm.Active ? 1 : 0,
+            JSON.stringify(resolveUserPermissions(adm)),
+          ]);
         }
         adminStmt.free();
       }
@@ -1952,52 +1966,64 @@ class SqliteBridge {
     const db = await this.getDb();
     if (db) {
       const res = db.exec(
-        'SELECT issuer_id, issuer_name, role, active FROM admin_users ORDER BY issuer_id ASC;'
+        'SELECT issuer_id, issuer_name, role, active, permissions FROM admin_users ORDER BY issuer_id ASC;'
       );
       if (!res.length || !res[0].values) return [];
-      return res[0].values.map((row) => ({
-        IssuerID: row[0] as string,
-        IssuerName: row[1] as string,
-        Role: row[2] as string,
-        Active: Boolean(row[3]),
-      }));
+      return res[0].values.map((row) => {
+        const issuerId = row[0] as string;
+        const role = row[2] as string;
+        return {
+          IssuerID: issuerId,
+          IssuerName: row[1] as string,
+          Role: role,
+          Active: Boolean(row[3]),
+          Permissions: parsePermissionsJson(row[4], role, issuerId),
+        };
+      });
     }
 
     this.initFallbackStore();
-    return this.fallbackStore!.admins;
+    return this.fallbackStore!.admins.map((adm) => ({
+      ...adm,
+      Permissions: resolveUserPermissions(adm),
+    }));
   }
 
   public async addAdmin(admin: AdminUser): Promise<void> {
+    const resolved = resolveUserPermissions(admin);
+    const storedAdmin: AdminUser = { ...admin, Permissions: resolved };
     const db = await this.getDb();
     if (db) {
       db.run(
-        'INSERT INTO admin_users (issuer_id, issuer_name, role, secret_password, active) VALUES (?, ?, ?, ?, ?);',
-        [admin.IssuerID, admin.IssuerName, admin.Role, '', admin.Active ? 1 : 0]
+        'INSERT INTO admin_users (issuer_id, issuer_name, role, secret_password, active, permissions) VALUES (?, ?, ?, ?, ?, ?);',
+        [storedAdmin.IssuerID, storedAdmin.IssuerName, storedAdmin.Role, '', storedAdmin.Active ? 1 : 0, JSON.stringify(resolved)]
       );
       this.persistDb();
       return;
     }
 
     this.initFallbackStore();
-    this.fallbackStore!.admins.push(admin);
+    this.fallbackStore!.admins.push(storedAdmin);
     this.persistFallback();
   }
 
   public async updateAdmin(admin: AdminUser): Promise<void> {
+    const resolved = resolveUserPermissions(admin);
+    const storedAdmin: AdminUser = { ...admin, Permissions: resolved };
     const db = await this.getDb();
     if (db) {
       db.run(
-        'UPDATE admin_users SET issuer_name = ?, role = ?, secret_password = ?, active = ? WHERE issuer_id = ?;',
-        [admin.IssuerName, admin.Role, '', admin.Active ? 1 : 0, admin.IssuerID]
+        'UPDATE admin_users SET issuer_name = ?, role = ?, secret_password = ?, active = ?, permissions = ? WHERE issuer_id = ?;',
+        [storedAdmin.IssuerName, storedAdmin.Role, '', storedAdmin.Active ? 1 : 0, JSON.stringify(resolved), storedAdmin.IssuerID]
       );
       this.persistDb();
       return;
     }
 
     this.initFallbackStore();
-    const idx = this.fallbackStore!.admins.findIndex((a) => a.IssuerID === admin.IssuerID);
+    const idx = this.fallbackStore!.admins.findIndex((a) => a.IssuerID === storedAdmin.IssuerID);
     if (idx !== -1) {
-      this.fallbackStore!.admins[idx] = admin;
+      this.fallbackStore!.admins[idx] = storedAdmin;
       this.persistFallback();
     }
   }
@@ -2672,10 +2698,17 @@ class SqliteBridge {
         if (payload.admins) {
           db.run('DELETE FROM admin_users;');
           const stmt = db.prepare(
-            'INSERT OR REPLACE INTO admin_users (issuer_id, issuer_name, role, secret_password, active) VALUES (?, ?, ?, ?, ?);'
+            'INSERT OR REPLACE INTO admin_users (issuer_id, issuer_name, role, secret_password, active, permissions) VALUES (?, ?, ?, ?, ?, ?);'
           );
           for (const adm of payload.admins) {
-            stmt.run([adm.IssuerID, adm.IssuerName, adm.Role, '', adm.Active ? 1 : 0]);
+            stmt.run([
+              adm.IssuerID,
+              adm.IssuerName,
+              adm.Role,
+              '',
+              adm.Active ? 1 : 0,
+              JSON.stringify(resolveUserPermissions(adm)),
+            ]);
           }
           stmt.free();
         }

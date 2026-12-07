@@ -32,8 +32,9 @@ import {
   User,
   BellRing,
 } from 'lucide-react';
-import { AdminUser } from '../../types';
+import { AdminUser, SystemPermissionKey } from '../../types';
 import { ProcurementTabType } from '../simulator/ProcurementOperationsDialog';
+import { hasPermission } from '../../utils/userPermissions';
 
 export type SidebarAction =
   | { type: 'NAVIGATE_SHEET'; sheet: 'Master_Stock' | 'Movement_Log' | 'Adjustment_Hub' | 'Admin_Config' }
@@ -46,9 +47,9 @@ interface NavSubItemConfig {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   iconColor?: string;
-  action: (isSuperiorAdmin: boolean) => SidebarAction;
+  action: (canApproveAdjustments: boolean) => SidebarAction;
   requiresSuperiorAdmin?: boolean;
-  requiresManager?: boolean;
+  requiredPermission?: SystemPermissionKey;
   badge?: (props: { pendingRequestsCount: number; belowThresholdCount: number }) => React.ReactNode;
 }
 
@@ -58,11 +59,11 @@ interface NavItemConfig {
   icon: React.ComponentType<{ className?: string }>;
   iconColor?: string;
   type: 'direct' | 'accordion' | 'section-header';
-  action?: (isSuperiorAdmin: boolean) => SidebarAction;
+  action?: (canApproveAdjustments: boolean) => SidebarAction;
   children?: NavSubItemConfig[];
   requiresSuperiorAdmin?: boolean;
-  requiresManager?: boolean;
-  badge?: (props: { pendingRequestsCount: number; belowThresholdCount: number; isSuperiorAdmin: boolean }) => React.ReactNode;
+  requiredPermission?: SystemPermissionKey;
+  badge?: (props: { pendingRequestsCount: number; belowThresholdCount: number; canApproveAdjustments: boolean }) => React.ReactNode;
   isActive?: (props: { activeSheet: string; activeAppTab: string }) => boolean;
 }
 
@@ -96,13 +97,17 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
   const [openAccordion, setOpenAccordion] = useState<string | null>(null);
 
   const isSuperiorAdmin = currentUser?.IssuerID === 'ADM001';
-  const roleLower = (currentUser?.Role || '').toLowerCase();
-  const isManagerOrSupervisor =
-    isSuperiorAdmin ||
-    roleLower.includes('manager') ||
-    roleLower.includes('supervisor') ||
-    roleLower.includes('administrator') ||
-    roleLower.includes('controller');
+  const canApproveAdjustments = hasPermission(currentUser, 'approveAdjustmentRequests');
+
+  const isNavPermissionRestricted = (
+    requiresSuperior?: boolean,
+    requiredPermission?: SystemPermissionKey
+  ): boolean => {
+    if (!currentUser) return false;
+    if (requiresSuperior && !isSuperiorAdmin) return true;
+    if (requiredPermission && !hasPermission(currentUser, requiredPermission)) return true;
+    return false;
+  };
 
   const toggleAccordion = (name: string) => {
     setOpenAccordion((prev) => (prev === name ? null : name));
@@ -161,6 +166,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: PackagePlus,
           iconColor: 'text-emerald-600 dark:text-emerald-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'createStock' }),
+          requiredPermission: 'createStockItems',
         },
         {
           id: 'edit_stock',
@@ -168,14 +174,15 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: Edit3,
           iconColor: 'text-amber-600 dark:text-amber-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'editStockItem' }),
+          requiredPermission: 'editStockItems',
         },
         {
           id: 'delete_stock',
-          label: '3. Delete Stock-Item (ADM001)',
+          label: '3. Delete Stock-Item',
           icon: Trash2,
           iconColor: 'text-rose-600 dark:text-rose-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'editStockItem' }),
-          requiresSuperiorAdmin: true,
+          requiredPermission: 'deleteStockItems',
         },
       ],
     },
@@ -192,6 +199,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: PackageCheck,
           iconColor: 'text-sky-600 dark:text-sky-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'delivery', subMode: 'single' }),
+          requiredPermission: 'receiveStock',
         },
         {
           id: 'bulk_grid',
@@ -199,6 +207,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: Table,
           iconColor: 'text-sky-600 dark:text-sky-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'delivery', subMode: 'bulkGrid' }),
+          requiredPermission: 'receiveStock',
         },
         {
           id: 'bulk_manifest',
@@ -206,6 +215,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: ListPlus,
           iconColor: 'text-sky-600 dark:text-sky-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'delivery', subMode: 'bulkQueue' }),
+          requiredPermission: 'receiveStock',
         },
       ],
     },
@@ -216,6 +226,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
       iconColor: 'text-emerald-600 dark:text-emerald-400',
       type: 'direct',
       action: () => ({ type: 'OPEN_TAB', tab: 'issue' }),
+      requiredPermission: 'issueStock',
     },
     {
       id: 'adjustment',
@@ -223,8 +234,8 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
       icon: SlidersHorizontal,
       iconColor: 'text-amber-600 dark:text-amber-400',
       type: 'accordion',
-      badge: ({ pendingRequestsCount: pending, isSuperiorAdmin: admin }) =>
-        pending > 0 && admin ? (
+      badge: ({ pendingRequestsCount: pending, canApproveAdjustments: canApprove }) =>
+        pending > 0 && canApprove ? (
           <span className="bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 text-[10px] px-1.5 py-0.2 rounded font-mono font-bold">
             {pending}
           </span>
@@ -242,8 +253,8 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           label: '2. Stock Item Adjustment Request & Authorization Portal',
           icon: ShieldAlert,
           iconColor: 'text-rose-600 dark:text-rose-400',
-          action: (admin) =>
-            admin
+          action: (canApprove) =>
+            canApprove
               ? { type: 'OPEN_MODAL', modal: 'superiorAdjustmentManager' }
               : { type: 'OPEN_MODAL', modal: 'adjustmentRequests' },
           badge: ({ pendingRequestsCount: pending }) =>
@@ -282,6 +293,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: Building2,
           iconColor: 'text-teal-600 dark:text-teal-400',
           action: () => ({ type: 'OPEN_TAB', tab: 'departments' }),
+          requiredPermission: 'manageOrganization',
         },
       ],
     },
@@ -308,11 +320,10 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
       icon: Crown,
       iconColor: 'text-amber-500',
       type: 'section-header',
-      requiresSuperiorAdmin: true,
       children: [
         {
           id: 'user_management',
-          label: 'User Management (ADM001)',
+          label: 'User Accounts & Permissions (ADM001)',
           icon: Users,
           iconColor: 'text-amber-500',
           action: () => ({ type: 'OPEN_MODAL', modal: 'userManagement' }),
@@ -324,7 +335,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           icon: Database,
           iconColor: 'text-emerald-500',
           action: () => ({ type: 'OPEN_MODAL', modal: 'backupRecovery' }),
-          requiresSuperiorAdmin: true,
+          requiredPermission: 'manageBackups',
         },
         {
           id: 'folder_config',
@@ -487,26 +498,28 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
             {/* Scrollable Navigation Items mapped from centralized config */}
             <nav className="flex-1 overflow-y-auto p-3 space-y-1 text-xs">
               {NAV_CONFIG.map((item) => {
-                // Permission verification
                 if (item.requiresSuperiorAdmin && !isSuperiorAdmin) return null;
-                if (item.requiresManager && !isManagerOrSupervisor) return null;
 
                 const IconComponent = item.icon;
 
                 // Section Header with sub-items
                 if (item.type === 'section-header') {
+                  const allowedChildren = (item.children || []).filter((subItem) => {
+                    if (subItem.requiresSuperiorAdmin && !isSuperiorAdmin) return false;
+                    if (subItem.requiredPermission && !hasPermission(currentUser, subItem.requiredPermission)) return false;
+                    return true;
+                  });
+                  if (allowedChildren.length === 0) return null;
+
                   return (
                     <div key={item.id} className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
                       <div className="px-3 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                         <IconComponent className={`w-3.5 h-3.5 ${item.iconColor || 'text-slate-400'}`} />
                         <span>{item.label}</span>
                       </div>
-                      {item.children?.map((subItem) => {
-                        if (subItem.requiresSuperiorAdmin && !isSuperiorAdmin) return null;
-                        if (subItem.requiresManager && !isManagerOrSupervisor) return null;
-
+                      {allowedChildren.map((subItem) => {
                         const SubIcon = subItem.icon;
-                        const actionToRun = subItem.action(isSuperiorAdmin);
+                        const actionToRun = subItem.action(canApproveAdjustments);
                         const isSubActive =
                           actionToRun.type === 'NAVIGATE_APP_TAB' &&
                           actionToRun.appTab === activeAppTab;
@@ -539,14 +552,34 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
 
                 // Direct Clickable Navigation Link
                 if (item.type === 'direct') {
+                  const isRestricted = isNavPermissionRestricted(
+                    item.requiresSuperiorAdmin,
+                    item.requiredPermission
+                  );
                   const isActive = item.isActive
                     ? item.isActive({ activeSheet, activeAppTab })
                     : false;
 
+                  if (isRestricted) {
+                    return (
+                      <div
+                        key={item.id}
+                        className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-semibold text-slate-400 dark:text-slate-500 border-l-4 border-transparent text-left opacity-70 cursor-not-allowed"
+                        title="Restricted by Superior Admin user permissions"
+                      >
+                        <div className="flex items-center space-x-2.5 min-w-0">
+                          <Lock className="w-4 h-4 shrink-0 text-slate-400" />
+                          <span className="truncate">{item.label}</span>
+                        </div>
+                        <span className="text-[10px] font-mono text-slate-400 shrink-0 ml-2">Restricted</span>
+                      </div>
+                    );
+                  }
+
                   return (
                     <button
                       key={item.id}
-                      onClick={() => item.action && handleAction(item.action(isSuperiorAdmin))}
+                      onClick={() => item.action && handleAction(item.action(canApproveAdjustments))}
                       className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl font-semibold transition-all duration-150 cursor-pointer text-left hover:scale-[1.015] hover:shadow-xs ${
                         isActive
                           ? 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-300 border-l-4 border-emerald-600 font-bold shadow-2xs'
@@ -562,7 +595,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
                           {item.badge({
                             pendingRequestsCount,
                             belowThresholdCount,
-                            isSuperiorAdmin,
+                            canApproveAdjustments,
                           })}
                         </div>
                       )}
@@ -590,7 +623,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
                               {item.badge({
                                 pendingRequestsCount,
                                 belowThresholdCount,
-                                isSuperiorAdmin,
+                                canApproveAdjustments,
                               })}
                             </div>
                           )}
@@ -613,15 +646,23 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
                           >
                             {item.children?.map((child) => {
                               const ChildIcon = child.icon;
+                              const isChildRestricted = isNavPermissionRestricted(
+                                child.requiresSuperiorAdmin,
+                                child.requiredPermission
+                              );
 
-                              if (child.requiresSuperiorAdmin && !isSuperiorAdmin) {
+                              if (isChildRestricted) {
                                 return (
                                   <div
                                     key={child.id}
-                                    className="flex items-center space-x-2 px-3 py-1.5 text-slate-400 dark:text-slate-500 text-[11px]"
+                                    className="flex items-center justify-between space-x-2 px-3 py-1.5 text-slate-400 dark:text-slate-500 text-[11px] cursor-not-allowed"
+                                    title="Restricted by Superior Admin user permissions"
                                   >
-                                    <Lock className="w-3 h-3 shrink-0" />
-                                    <span>{child.label} (ADM001 Only)</span>
+                                    <div className="flex items-center space-x-2 truncate">
+                                      <Lock className="w-3 h-3 shrink-0" />
+                                      <span className="truncate">{child.label}</span>
+                                    </div>
+                                    <span className="text-[10px] font-mono shrink-0">Restricted</span>
                                   </div>
                                 );
                               }
@@ -629,7 +670,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
                               return (
                                 <button
                                   key={child.id}
-                                  onClick={() => handleAction(child.action(isSuperiorAdmin))}
+                                  onClick={() => handleAction(child.action(canApproveAdjustments))}
                                   className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-medium text-left transition-all duration-150 hover:scale-[1.015] hover:shadow-2xs"
                                 >
                                   <div className="flex items-center space-x-2 truncate">

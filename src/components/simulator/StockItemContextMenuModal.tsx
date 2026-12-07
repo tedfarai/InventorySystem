@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { StockItem, StockAdjustmentRequest, AdminUser } from '../../types';
 import { DraggableResizableModal } from '../common/DraggableResizableModal';
+import { hasPermission } from '../../utils/userPermissions';
 
 interface StockItemContextMenuModalProps {
   isOpen: boolean;
@@ -77,6 +78,15 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
     : undefined;
 
   const isAdjustmentDisabled = Boolean(pendingAdjustmentInState || pendingAdjustmentForItem || userHasPendingAdjustment);
+  const canReceive = !currentUser || hasPermission(currentUser, 'receiveStock');
+  const canIssue = !currentUser || hasPermission(currentUser, 'issueStock');
+  const canEdit = !currentUser || hasPermission(currentUser, 'editStockItems');
+  const canExport = !currentUser || hasPermission(currentUser, 'exportReports');
+  const canAdjustPerm =
+    !currentUser ||
+    hasPermission(currentUser, 'directStockAdjustment') ||
+    hasPermission(currentUser, 'submitAdjustmentRequests');
+  const isAdjustBlocked = isAdjustmentDisabled || !canAdjustPerm;
 
   const hasActiveWorkflowLists =
     existingReceivingList.length > 0 ||
@@ -185,12 +195,18 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
             <button
               type="button"
               id={isMultipleSelected ? 'context-menu-bulk-receive' : 'context-menu-quick-receive'}
-              title={isMultipleSelected ? 'Open interactive bulk stock grid entry' : `Receive stock for ${item.ItemID}`}
+              disabled={!canReceive}
+              title={!canReceive ? 'Restricted by Superior Admin user permissions' : isMultipleSelected ? 'Open interactive bulk stock grid entry' : `Receive stock for ${item.ItemID}`}
               onClick={() => {
+                if (!canReceive) return;
                 onClose();
                 onQuickReceive(targetItems, isMultipleSelected ? 'bulkGrid' : 'single');
               }}
-              className="w-full flex items-center justify-between p-2 rounded-xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer transition select-none text-left group"
+              className={`w-full flex items-center justify-between p-2 rounded-xl border transition select-none text-left group ${
+                !canReceive
+                  ? 'bg-slate-100/70 dark:bg-slate-950/60 border-dashed border-slate-300 dark:border-slate-800 opacity-60 cursor-not-allowed'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer'
+              }`}
             >
               <div className="flex items-center space-x-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 shrink-0">
@@ -201,25 +217,37 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
                     {isMultipleSelected ? 'Bulk Receive' : 'Receive'}
                   </span>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {isMultipleSelected
+                    {!canReceive
+                      ? 'Restricted for your user account'
+                      : isMultipleSelected
                       ? `Receive ${targetItems.length} selected items (BRV)`
                       : 'Record incoming delivery (GRN)'}
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              {!canReceive ? (
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              )}
             </button>
 
             {/* 2. Issue Out */}
             <button
               type="button"
               id={isMultipleSelected ? 'context-menu-bulk-issue' : 'context-menu-quick-issue'}
-              title={isMultipleSelected ? 'Create an issue request for selected items' : `Issue ${item.ItemID}`}
+              disabled={!canIssue}
+              title={!canIssue ? 'Restricted by Superior Admin user permissions' : isMultipleSelected ? 'Create an issue request for selected items' : `Issue ${item.ItemID}`}
               onClick={() => {
+                if (!canIssue) return;
                 onClose();
                 onQuickIssue(targetItems);
               }}
-              className="w-full flex items-center justify-between p-2 rounded-xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer transition select-none text-left group"
+              className={`w-full flex items-center justify-between p-2 rounded-xl border transition select-none text-left group ${
+                !canIssue
+                  ? 'bg-slate-100/70 dark:bg-slate-950/60 border-dashed border-slate-300 dark:border-slate-800 opacity-60 cursor-not-allowed'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer'
+              }`}
             >
               <div className="flex items-center space-x-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -230,26 +258,38 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
                     {isMultipleSelected ? 'Bulk Issue' : 'Issue Out'}
                   </span>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {isMultipleSelected
+                    {!canIssue
+                      ? 'Restricted for your user account'
+                      : isMultipleSelected
                       ? `Issue ${targetItems.length} selected items (SIV)`
                       : 'Dispatch stock to a department (SIV)'}
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              {!canIssue ? (
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              )}
             </button>
 
             {/* 3. Edit Item */}
             <button
               type="button"
               id={isMultipleSelected ? 'context-menu-bulk-stock-edit' : 'context-menu-quick-edit'}
-              title={isMultipleSelected ? `Edit ${targetItems.length} selected items` : `Edit ${item.ItemID}`}
+              disabled={!canEdit}
+              title={!canEdit ? 'Restricted by Superior Admin user permissions' : isMultipleSelected ? `Edit ${targetItems.length} selected items` : `Edit ${item.ItemID}`}
               onClick={() => {
+                if (!canEdit) return;
                 onClose();
                 if (isMultipleSelected && onBulkStockEdit) onBulkStockEdit(targetItems);
                 else onQuickEdit(item);
               }}
-              className="w-full flex items-center justify-between p-2 rounded-xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer transition select-none text-left group"
+              className={`w-full flex items-center justify-between p-2 rounded-xl border transition select-none text-left group ${
+                !canEdit
+                  ? 'bg-slate-100/70 dark:bg-slate-950/60 border-dashed border-slate-300 dark:border-slate-800 opacity-60 cursor-not-allowed'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer'
+              }`}
             >
               <div className="flex items-center space-x-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 shrink-0">
@@ -260,25 +300,37 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
                     {isMultipleSelected ? 'Bulk Edit' : 'Edit Item'}
                   </span>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {isMultipleSelected
+                    {!canEdit
+                      ? 'Restricted for your user account'
+                      : isMultipleSelected
                       ? `Batch update ${targetItems.length} selected items`
                       : 'Update item name, pricing, and threshold'}
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              {!canEdit ? (
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              )}
             </button>
 
             {/* 4. Export CSV */}
             <button
               type="button"
               id="context-menu-export-item"
-              title={isMultipleSelected ? 'Export selected items to CSV' : `Export ${item.ItemID} to CSV`}
+              disabled={!canExport}
+              title={!canExport ? 'Restricted by Superior Admin user permissions' : isMultipleSelected ? 'Export selected items to CSV' : `Export ${item.ItemID} to CSV`}
               onClick={() => {
+                if (!canExport) return;
                 onClose();
                 onExportItem(targetItems);
               }}
-              className="w-full flex items-center justify-between p-2 rounded-xl border bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer transition select-none text-left group"
+              className={`w-full flex items-center justify-between p-2 rounded-xl border transition select-none text-left group ${
+                !canExport
+                  ? 'bg-slate-100/70 dark:bg-slate-950/60 border-dashed border-slate-300 dark:border-slate-800 opacity-60 cursor-not-allowed'
+                  : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer'
+              }`}
             >
               <div className="flex items-center space-x-2.5 min-w-0">
                 <div className="p-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 shrink-0">
@@ -289,29 +341,41 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
                     Export CSV
                   </span>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {isMultipleSelected
+                    {!canExport
+                      ? 'Restricted for your user account'
+                      : isMultipleSelected
                       ? `Download ${targetItems.length} selected rows as CSV`
                       : `Download ${item.ItemID} stock details as CSV`}
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              {!canExport ? (
+                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
+              ) : (
+                <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />
+              )}
             </button>
 
             {/* 5. Adjust Stock */}
             <button
               type="button"
               id={isMultipleSelected ? 'context-menu-bulk-request-adjustment' : 'context-menu-add-adjustment'}
-              disabled={isAdjustmentDisabled}
-              title={isAdjustmentDisabled ? 'A pending adjustment request already exists' : 'Open stock adjustment workflow'}
+              disabled={isAdjustBlocked}
+              title={
+                !canAdjustPerm
+                  ? 'Restricted by Superior Admin user permissions'
+                  : isAdjustmentDisabled
+                  ? 'A pending adjustment request already exists'
+                  : 'Open stock adjustment workflow'
+              }
               onClick={() => {
-                if (isAdjustmentDisabled) return;
+                if (isAdjustBlocked) return;
                 onClose();
                 if (isMultipleSelected && onBulkAdjustment) onBulkAdjustment(targetItems);
                 else onQuickAdjust(item);
               }}
               className={`w-full flex items-center justify-between p-2 rounded-xl border transition select-none text-left group ${
-                isAdjustmentDisabled
+                isAdjustBlocked
                   ? 'bg-slate-100/70 dark:bg-slate-950/60 border-dashed border-slate-300 dark:border-slate-800 opacity-60 cursor-not-allowed'
                   : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:border-teal-400 dark:hover:border-teal-500 hover:bg-slate-50 dark:hover:bg-slate-800/80 cursor-pointer'
               }`}
@@ -325,13 +389,15 @@ export const StockItemContextMenuModal: React.FC<StockItemContextMenuModalProps>
                     {isMultipleSelected ? 'Bulk Adjust' : 'Adjust Stock'}
                   </span>
                   <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {isAdjustmentDisabled
+                    {!canAdjustPerm
+                      ? 'Restricted for your user account'
+                      : isAdjustmentDisabled
                       ? 'Locked while pending adjustment is active'
                       : 'Record physical count & variance adjustment'}
                   </p>
                 </div>
               </div>
-              {isAdjustmentDisabled ? (
+              {isAdjustBlocked ? (
                 <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-2" />
               ) : (
                 <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-teal-600 dark:group-hover:text-teal-400 group-hover:translate-x-0.5 transition shrink-0 ml-2" />

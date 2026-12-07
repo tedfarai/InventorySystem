@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Edit3, CheckCircle2, AlertCircle, Package, Search, Trash2, Save, ShieldAlert } from 'lucide-react';
-import { StockItem, ItemCategory, CurrencyCode } from '../../../types';
+import { Edit3, CheckCircle2, AlertCircle, Package, Search, Trash2, Save, Lock } from 'lucide-react';
+import { StockItem, ItemCategory, AdminUser } from '../../../types';
 import { searchStockItems } from '../../../utils/searchEngine';
-import { getExchangeRate, formatCurrency } from '../../../utils/currencyUtils';
+import { getExchangeRate } from '../../../utils/currencyUtils';
+import { hasPermission } from '../../../utils/userPermissions';
 import { StockItemDropUpSelect } from '../../common/StockItemDropUpSelect';
 
 interface EditStockItemTabProps {
   stockItems: StockItem[];
   initialItemId?: string;
+  currentUser?: AdminUser | null;
   onUpdateStockItemName: (itemId: string, newName: string) => void;
   onUpdateStockItem?: (updatedItem: StockItem) => void;
   onDeleteStockItem?: (itemId: string) => void;
@@ -16,10 +18,13 @@ interface EditStockItemTabProps {
 export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
   stockItems,
   initialItemId,
+  currentUser,
   onUpdateStockItemName,
   onUpdateStockItem,
   onDeleteStockItem,
 }) => {
+  const canEditStock = hasPermission(currentUser, 'editStockItems');
+  const canDeleteStock = hasPermission(currentUser, 'deleteStockItems');
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<'All' | 'Stationery' | 'Cleaning' | 'General'>('All');
 
@@ -69,6 +74,11 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
     e.preventDefault();
     setFeedback(null);
 
+    if (!canEditStock) {
+      setFeedback({ type: 'error', message: 'Your user account does not have permission to edit stock items.' });
+      return;
+    }
+
     if (!editForm.ItemID) {
       setFeedback({ type: 'error', message: 'Please select a stock item to edit.' });
       return;
@@ -96,6 +106,10 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
   };
 
   const handleDelete = (itemToDelete: StockItem) => {
+    if (!canDeleteStock) {
+      setFeedback({ type: 'error', message: 'Your user account does not have permission to delete stock items.' });
+      return;
+    }
     if (
       window.confirm(
         `Are you sure you want to PERMANENTLY DELETE item '${itemToDelete.ItemID}' — "${itemToDelete.ItemName}" from Master_Stock?\n\nThis CRUD action cannot be undone.`
@@ -127,7 +141,9 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
               </span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Full CRUD authority granted to all authorized users across Stationery, Cleaning, and General categories.
+              {canEditStock
+                ? 'Modify item details across Stationery, Cleaning, and General categories based on assigned permissions.'
+                : 'Read-only directory view. Stock modification is restricted for your account.'}
             </p>
           </div>
         </div>
@@ -336,22 +352,26 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
         <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 dark:border-slate-800">
           <button
             type="button"
+            disabled={!canDeleteStock}
             onClick={() => {
               const current = stockItems.find((s) => s.ItemID === selectedItemId);
               if (current) handleDelete(current);
             }}
-            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-1.5"
+            title={canDeleteStock ? 'Delete Stock Item Permanently' : 'Restricted by Superior Admin user permissions'}
+            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-1.5 cursor-pointer"
           >
-            <Trash2 className="w-4 h-4" />
-            <span>Delete Stock Item Permanently</span>
+            {canDeleteStock ? <Trash2 className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            <span>{canDeleteStock ? 'Delete Stock Item Permanently' : 'Delete Restricted'}</span>
           </button>
 
           <button
             type="submit"
-            className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-2 ml-auto"
+            disabled={!canEditStock}
+            title={canEditStock ? 'Save stock item details' : 'Restricted by Superior Admin user permissions'}
+            className="px-5 py-2 bg-amber-600 hover:bg-amber-700 disabled:bg-slate-300 dark:disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white rounded-lg text-xs font-bold shadow transition flex items-center space-x-2 ml-auto cursor-pointer"
           >
-            <Save className="w-4 h-4" />
-            <span>Save Stock Details in Master_Stock</span>
+            {canEditStock ? <Save className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+            <span>{canEditStock ? 'Save Stock Details in Master_Stock' : 'Edit Restricted'}</span>
           </button>
         </div>
       </form>
@@ -397,14 +417,16 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(item)}
-                        className="p-1 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 rounded"
-                        title="Delete Item Permanently"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canDeleteStock && (
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(item)}
+                          className="p-1 text-rose-600 dark:text-rose-400 hover:bg-rose-500/20 rounded cursor-pointer"
+                          title="Delete Item Permanently"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

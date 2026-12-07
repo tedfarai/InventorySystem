@@ -70,11 +70,27 @@ export interface MovementLogEntry {
   NormalizedTotalValue?: number;
 }
 
+export type SystemPermissionKey =
+  | 'createStockItems'
+  | 'editStockItems'
+  | 'deleteStockItems'
+  | 'receiveStock'
+  | 'issueStock'
+  | 'directStockAdjustment'
+  | 'submitAdjustmentRequests'
+  | 'approveAdjustmentRequests'
+  | 'manageOrganization'
+  | 'manageBackups'
+  | 'exportReports';
+
+export type UserPermissions = Record<SystemPermissionKey, boolean>;
+
 export interface AdminUser {
   IssuerID: string;
   IssuerName: string;
   Role: string;
   Active: boolean;
+  Permissions?: UserPermissions;
 }
 
 export interface Department {

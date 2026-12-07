@@ -38,6 +38,12 @@ interface BulkStockActionsBarProps {
   onCopySelectedClipboard: () => void;
   onBulkDelete?: (items: StockItem[]) => void;
   isSuperiorAdmin: boolean;
+  canBulkIssue?: boolean;
+  canBulkReceive?: boolean;
+  canBulkAdjust?: boolean;
+  canBulkEdit?: boolean;
+  canBulkDelete?: boolean;
+  canExportReports?: boolean;
 }
 
 export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
@@ -59,7 +65,14 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
   onCopySelectedClipboard,
   onBulkDelete,
   isSuperiorAdmin,
+  canBulkIssue = true,
+  canBulkReceive = true,
+  canBulkAdjust = true,
+  canBulkEdit = true,
+  canBulkDelete,
+  canExportReports = true,
 }) => {
+  const allowDelete = canBulkDelete ?? isSuperiorAdmin;
   const [copiedNotification, setCopiedNotification] = useState(false);
 
   const handleCopy = () => {
@@ -138,10 +151,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-issue-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={() => onBulkIssue(selectedItems)}
+          disabled={!hasSelection || !canBulkIssue}
+          onClick={() => canBulkIssue && onBulkIssue(selectedItems)}
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 border border-transparent"
-          title="Issue selected items to a department on 1 combined Stock Issue Voucher (SIV)"
+          title={canBulkIssue ? 'Issue selected items to a department on 1 combined Stock Issue Voucher (SIV)' : 'Issue stock restricted by user permissions'}
         >
           <Send className="w-3.5 h-3.5" />
           <span>Bulk Issue{hasSelection ? ` (${selectedCount})` : ''}</span>
@@ -151,10 +164,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-interactive-receive-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={() => onBulkRestock(selectedItems)}
+          disabled={!hasSelection || !canBulkReceive}
+          onClick={() => canBulkReceive && onBulkRestock(selectedItems)}
           className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:bg-slate-800 disabled:text-slate-500 disabled:border-slate-700 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0 border border-transparent"
-          title="Open interactive bulk receive grid to generate 1 combined Bulk Receive Voucher (BRV) for a department"
+          title={canBulkReceive ? 'Open interactive bulk receive grid to generate 1 combined Bulk Receive Voucher (BRV) for a department' : 'Receive stock restricted by user permissions'}
         >
           <PackagePlus className="w-3.5 h-3.5" />
           <span>Interactive Bulk Receive{hasSelection ? ` (${selectedCount})` : ''}</span>
@@ -164,10 +177,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-adjustment-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={() => onBulkAdjustment(selectedItems)}
+          disabled={!hasSelection || !canBulkAdjust}
+          onClick={() => canBulkAdjust && onBulkAdjustment(selectedItems)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 disabled:bg-slate-800 disabled:text-slate-500 text-white rounded-xl text-xs font-bold shadow-sm transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-          title="Create physical count adjustment or discrepancy authorization request for selected items"
+          title={canBulkAdjust ? 'Create physical count adjustment or discrepancy authorization request for selected items' : 'Stock adjustment restricted by user permissions'}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
           <span>Batch Adjustment</span>
@@ -177,10 +190,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-batch-update-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={onOpenBatchUpdateModal}
+          disabled={!hasSelection || !canBulkEdit}
+          onClick={() => canBulkEdit && onOpenBatchUpdateModal()}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-          title="Batch update category or reorder threshold"
+          title={canBulkEdit ? 'Batch update category or reorder threshold' : 'Batch edit restricted by user permissions'}
         >
           <Sparkles className="w-3.5 h-3.5 text-purple-400" />
           <span className="hidden md:inline">Batch Edit</span>
@@ -190,10 +203,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-export-csv-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={onExportSelectedCsv}
+          disabled={!hasSelection || !canExportReports}
+          onClick={() => canExportReports && onExportSelectedCsv()}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 hover:text-white rounded-lg text-xs font-semibold border border-slate-700 transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-          title="Export selected items to CSV"
+          title={canExportReports ? 'Export selected items to CSV' : 'CSV export restricted by user permissions'}
         >
           <Download className="w-3.5 h-3.5 text-emerald-400" />
           <span className="hidden lg:inline">CSV</span>
@@ -203,10 +216,10 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
         <button
           id="bulk-action-copy-btn"
           type="button"
-          disabled={!hasSelection}
-          onClick={handleCopy}
+          disabled={!hasSelection || !canExportReports}
+          onClick={() => canExportReports && handleCopy()}
           className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 hover:text-white rounded-lg text-xs font-semibold border border-slate-700 transition cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
-          title="Copy selected items to clipboard"
+          title={canExportReports ? 'Copy selected items to clipboard' : 'Copy restricted by user permissions'}
         >
           {copiedNotification ? (
             <Check className="w-3.5 h-3.5 text-emerald-400" />
@@ -216,8 +229,8 @@ export const BulkStockActionsBar: React.FC<BulkStockActionsBarProps> = ({
           <span className="hidden xl:inline">{copiedNotification ? 'Copied!' : 'Copy'}</span>
         </button>
 
-        {/* Action 7: Bulk Delete (Admin Only) */}
-        {isSuperiorAdmin && onBulkDelete && (
+        {/* Action 7: Bulk Delete (Permitted Users Only) */}
+        {allowDelete && onBulkDelete && (
           <button
             id="bulk-action-delete-btn"
             type="button"

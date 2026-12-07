@@ -38,6 +38,7 @@ import {
 } from '../../../types';
 import { StockItemDropUpSelect } from '../../common/StockItemDropUpSelect';
 import { formatCurrency, convertCurrency, getExchangeRate } from '../../../utils/currencyUtils';
+import { hasPermission } from '../../../utils/userPermissions';
 
 interface StockAdjustmentTabProps {
   stockItems: StockItem[];
@@ -106,6 +107,8 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
 }) => {
   const currentUserId = currentUser?.IssuerID || issuerId;
   const isSuperiorAdmin = currentUserId === 'ADM001';
+  const canDirectAdjust = hasPermission(currentUser, 'directStockAdjustment');
+  const canApproveAdjustments = hasPermission(currentUser, 'approveAdjustmentRequests');
 
   // Timer countdown for active timed window
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
@@ -132,7 +135,7 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
   }, [activeTimedWindow]);
 
   const hasValidTimedAccess =
-    !isSuperiorAdmin &&
+    !canDirectAdjust &&
     activeTimedWindow &&
     activeTimedWindow.isActive &&
     (activeTimedWindow.grantedToIssuerId === currentUserId || activeTimedWindow.grantedToIssuerId === 'ADM005') &&
@@ -157,13 +160,13 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
     );
     if (userTimedReq) return userTimedReq;
 
-    // Fallback for Superior Admin if reviewing a timed request
-    if (isSuperiorAdmin && activeTimedWindow?.isActive) {
+    // Fallback for direct adjusters if reviewing a timed request
+    if (canDirectAdjust && activeTimedWindow?.isActive) {
       return adjustmentRequests.find((r) => r.id === activeTimedWindow.requestId) || null;
     }
 
     return null;
-  }, [adjustmentRequests, activeTimedWindow, currentUserId, isSuperiorAdmin]);
+  }, [adjustmentRequests, activeTimedWindow, currentUserId, canDirectAdjust]);
 
   // Request item partitioning (Pending vs. Adjusted)
   const { pendingRequestItems, completedRequestItems, allRequestItemsAdjusted } = useMemo(() => {
@@ -202,11 +205,11 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
       const pendingIds = pendingRequestItems.map((p) => p.ItemID);
       return stockItems.filter((i) => pendingIds.includes(i.ItemID));
     }
-    if (isSuperiorAdmin) {
+    if (canDirectAdjust) {
       return stockItems;
     }
     return [];
-  }, [hasValidTimedAccess, activeRequest, pendingRequestItems, isSuperiorAdmin, stockItems]);
+  }, [hasValidTimedAccess, activeRequest, pendingRequestItems, canDirectAdjust, stockItems]);
 
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [searchFilter, setSearchFilter] = useState('');
@@ -361,7 +364,7 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
   // ===========================================================================
   // SCENARIO A: ALL REQUESTED ADJUSTMENTS COMPLETED -> IMMEDIATE CLOSE VIEW
   // ===========================================================================
-  if (sessionCompleted || (activeRequest && allRequestItemsAdjusted && !isSuperiorAdmin)) {
+  if (sessionCompleted || (activeRequest && allRequestItemsAdjusted && !canDirectAdjust)) {
     const summary = completedSummary || {
       requestId: activeRequest?.id || 'SAR-COMPLETED',
       requestTitle: activeRequest?.requestTitle || 'Physical Stock Count Reconciliation',
@@ -463,7 +466,7 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
   // ===========================================================================
   // SCENARIO B: STANDARD STAFF WITH NO ACTIVE TIMED ACCESS
   // ===========================================================================
-  if (!isSuperiorAdmin && !hasValidTimedAccess) {
+  if (!canDirectAdjust && !hasValidTimedAccess) {
     return (
       <div className="space-y-6">
         <div className="bg-slate-900 rounded-2xl border-2 border-amber-500/80 shadow-xl overflow-hidden p-6 sm:p-8 text-center space-y-5">
@@ -538,9 +541,9 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
               <h3 className="text-sm font-bold text-slate-100">
                 Physical Stock Count Adjustment &amp; Discrepancy Correction
               </h3>
-              {isSuperiorAdmin ? (
+              {canDirectAdjust ? (
                 <span className="bg-purple-950 text-purple-300 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-purple-800">
-                  Superior Admin Clearance
+                  {isSuperiorAdmin ? 'Superior Admin Clearance' : 'Authorized Direct Adjustment'}
                 </span>
               ) : (
                 <span className="bg-amber-950 text-amber-300 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-amber-800 flex items-center gap-1">
@@ -549,7 +552,7 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
               )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              {isSuperiorAdmin
+              {canDirectAdjust
                 ? 'Full direct authorization to adjust Master_Stock or execute pending staff batches.'
                 : `Strictly restricted to ${pendingRequestItems.length} requested item(s) with pre-authorized variants.`}
             </p>
@@ -558,7 +561,7 @@ export const StockAdjustmentTab: React.FC<StockAdjustmentTabProps> = ({
 
         <div className="flex items-center space-x-2">
           {/* Superior Admin Management Hub Launcher Button */}
-          {isSuperiorAdmin && onOpenSuperiorManagerModal && (
+          {canApproveAdjustments && onOpenSuperiorManagerModal && (
             <button
               type="button"
               onClick={onOpenSuperiorManagerModal}
