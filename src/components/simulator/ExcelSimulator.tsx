@@ -24,6 +24,7 @@ import {
   Calendar,
   Truck,
   Coins,
+  FileText,
 } from 'lucide-react';
 import {
   StockItem,
@@ -88,6 +89,10 @@ import {
   countAllowedPermissions,
   hasPermission,
 } from '../../utils/userPermissions';
+import {
+  resolveMovementDocumentFromLog,
+  countSlipItemsForMovementLog,
+} from '../../utils/movementDocumentResolver';
 
 const ReorderReportModal = React.lazy(() => import('./ReorderReportModal').then((module) => ({ default: module.ReorderReportModal })));
 const PurchaseRequisitionModal = React.lazy(() => import('./PurchaseRequisitionModal').then((module) => ({ default: module.PurchaseRequisitionModal })));
@@ -1373,154 +1378,19 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleMovementLogRowClick = (log: MovementLogEntry) => {
-    if (log.Type === 'DELIVERY') {
-      const matched = receivedDocs.find(
-        (d) =>
-          d.voucherNumber === log.DocumentRef ||
-          (log.IssueSlipFileName && d.fullSavedPath === log.IssueSlipFileName)
-      );
-
-      const relatedLogs = movementLogs.filter(
-        (m) =>
-          m.Type === 'DELIVERY' &&
-          ((log.DocumentRef && m.DocumentRef === log.DocumentRef) ||
-            (log.IssueSlipFileName && m.IssueSlipFileName === log.IssueSlipFileName) ||
-            (m.Timestamp === log.Timestamp && m.IssuerID === log.IssuerID))
-      );
-
-      const itemsList =
-        matched?.items ||
-        (relatedLogs.length > 0
-          ? relatedLogs.map((rl) => ({
-              ItemID: rl.ItemID,
-              ItemName: rl.ItemName,
-              Category: stockItems.find((s) => s.ItemID === rl.ItemID)?.Category || 'Stationery',
-              Qty: rl.Qty,
-              Unit: stockItems.find((s) => s.ItemID === rl.ItemID)?.Unit || 'Units',
-            }))
-          : [
-              {
-                ItemID: log.ItemID,
-                ItemName: log.ItemName,
-                Category: stockItems.find((s) => s.ItemID === log.ItemID)?.Category || 'Stationery',
-                Qty: log.Qty,
-                Unit: stockItems.find((s) => s.ItemID === log.ItemID)?.Unit || 'Units',
-              },
-            ]);
-
-      const docData: ReceivedDocument = matched || {
-        docType: 'DELIVERY',
-        voucherNumber: log.DocumentRef || `GRN-${log.id.substring(4, 12)}`,
-        timestamp: log.Timestamp,
-        deliveryRef: log.DocumentRef || 'GRN-Delivery-Voucher',
-        issuerID: log.IssuerID,
-        issuerName: log.IssuerName || admins.find((a) => a.IssuerID === log.IssuerID)?.IssuerName || 'Rachel Pickard',
-        issuerRole: admins.find((a) => a.IssuerID === log.IssuerID)?.Role || 'Procurement Manager',
-        items: itemsList,
-        pdfFileName: `GRN_Voucher_${log.id}.pdf`,
-        folderPath: `${masterFolderPath}\\Received_Items\\`,
-        fullSavedPath: log.IssueSlipFileName || `${masterFolderPath}\\Received_Items\\GRN_Voucher_${log.id}.pdf`,
-      };
-
-      void handleOpenMovementDocument({ type: 'DELIVERY', data: docData });
-    } else if (log.Type === 'ADJUSTMENT') {
-      const matched = adjustmentDocs.find(
-        (d) =>
-          d.voucherNumber === log.DocumentRef ||
-          (log.IssueSlipFileName && d.fullSavedPath === log.IssueSlipFileName)
-      );
-
-      const itemObj = stockItems.find((s) => s.ItemID === log.ItemID);
-      const docData: AdjustmentDocument = matched || {
-        docType: 'ADJUSTMENT',
-        voucherNumber: log.DocumentRef || `ADJ-${log.id.substring(4, 10)}`,
-        timestamp: log.Timestamp,
-        countRef: log.CountRef || 'PHYSICAL-AUDIT',
-        reasonCode: (log.DiscrepancyReason?.includes('DAMAGED')
-          ? 'DAMAGED_STOCK'
-          : log.DiscrepancyReason?.includes('EXPIRED')
-          ? 'EXPIRED_OBSOLETE'
-          : log.DiscrepancyReason?.includes('FOUND')
-          ? 'FOUND_STOCK'
-          : log.DiscrepancyReason?.includes('AUDIT')
-          ? 'AUDIT_CORRECTION'
-          : 'COUNT_DISCREPANCY') as AdjustmentReasonCode,
-        reasonLabel: log.DiscrepancyReason || 'Physical Count Discrepancy',
-        notes: log.DiscrepancyNotes || 'Reconciled physical stock count with Master_Stock records.',
-        issuerID: log.IssuerID,
-        issuerName: log.IssuerName || admins.find((a) => a.IssuerID === log.IssuerID)?.IssuerName || 'Rachel Pickard',
-        issuerRole: admins.find((a) => a.IssuerID === log.IssuerID)?.Role || 'Procurement Manager',
-        items: [
-          {
-            ItemID: log.ItemID,
-            ItemName: log.ItemName,
-            Category: itemObj?.Category || 'Stationery',
-            SystemQty: (itemObj?.Qty || 0) - log.Qty,
-            PhysicalQty: itemObj?.Qty || 0,
-            VarianceQty: log.Qty,
-            Unit: itemObj?.Unit || 'Units',
-          },
-        ],
-        pdfFileName: `Stock_Adjustment_${log.DocumentRef || log.id}.pdf`,
-        folderPath: `${masterFolderPath}\\Adjustments\\`,
-        fullSavedPath: log.IssueSlipFileName || `${masterFolderPath}\\Adjustments\\Stock_Adjustment_${log.DocumentRef || log.id}.pdf`,
-      };
-
-      void handleOpenMovementDocument({ type: 'ADJUSTMENT', data: docData });
-    } else {
-      const safeIssuedDocs = Array.isArray(issuedDocs) ? issuedDocs : [];
-      const matched = safeIssuedDocs.find(
-        (d) =>
-          d &&
-          (d.slipNumber === log.DocumentRef ||
-            (log.IssueSlipFileName && d.fullSavedPath === log.IssueSlipFileName) ||
-            (log.IssueSlipFileName && d.pdfFileName && log.IssueSlipFileName.includes(d.pdfFileName)))
-      );
-
-      const relatedLogs = movementLogs.filter(
-        (m) =>
-          m.Type === 'ISSUE' &&
-          ((log.DocumentRef && m.DocumentRef === log.DocumentRef) ||
-            (log.IssueSlipFileName && m.IssueSlipFileName === log.IssueSlipFileName) ||
-            (m.Timestamp === log.Timestamp && m.DeptID === log.DeptID))
-      );
-
-      const itemsList =
-        matched?.items ||
-        (relatedLogs.length > 0
-          ? relatedLogs.map((rl) => ({
-              ItemID: rl.ItemID,
-              ItemName: rl.ItemName,
-              Category: stockItems.find((s) => s.ItemID === rl.ItemID)?.Category || 'Stationery',
-              Qty: rl.Qty,
-            }))
-          : [
-              {
-                ItemID: log.ItemID,
-                ItemName: log.ItemName,
-                Category: stockItems.find((s) => s.ItemID === log.ItemID)?.Category || 'Stationery',
-                Qty: log.Qty,
-              },
-            ]);
-
-      const docData: IssuedDocument = matched || {
-        docType: 'ISSUE',
-        slipNumber: log.DocumentRef || `SLIP-${log.id.substring(4, 8)}`,
-        timestamp: log.Timestamp,
-        deptID: log.DeptID,
-        deptName: log.DeptName,
-        deptHeadName: log.DeptHead,
-        deptHeadEmail: log.DeptEmail,
-        issuerID: log.IssuerID,
-        issuerName: log.IssuerName || admins.find((a) => a.IssuerID === log.IssuerID)?.IssuerName || 'Sarah Jenkins',
-        items: itemsList,
-        pdfFileName: `IssueSlip_${log.DeptID.replace('-', '')}_${log.id}.pdf`,
-        folderPath: `${masterFolderPath}\\Issued_Items\\`,
-        fullSavedPath: log.IssueSlipFileName || `${masterFolderPath}\\Issued_Items\\IssueSlip_${log.DeptID.replace('-', '')}_${log.id}.pdf`,
-      };
-
-      void handleOpenMovementDocument({ type: 'ISSUE', data: docData });
-    }
+    const resolvedDoc = resolveMovementDocumentFromLog({
+      log,
+      movementLogs: safeMovementLogs,
+      stockItems: safeStockItems,
+      admins: safeAdmins,
+      receivedDocs: safeReceivedDocs,
+      issuedDocs: safeIssuedDocs,
+      adjustmentDocs: safeAdjustmentDocs,
+      masterFolderPath,
+    });
+    void handleOpenMovementDocument(resolvedDoc).catch(() => {
+      // Toast already surfaced inside handleOpenMovementDocument
+    });
   };
 
   const filteredMovementLogs = safeMovementLogs.filter((log) => {
@@ -1664,7 +1534,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
           )}
 
           {/* Table Controls Bar with 'Multi-Select Mode' & 'Table View Options' above Inventory Table */}
-          <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-xl border border-slate-300 dark:border-slate-700 shadow-2xs shrink-0">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs rounded-xl border border-slate-300 dark:border-slate-700 shadow-2xs shrink-0">
             <div className="flex items-center gap-2 text-xs">
               <span className="font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
                 <FileSpreadsheet className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
@@ -2118,19 +1988,27 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
 
                                   {/* Item History (Movement Logs for this SKU) */}
                                   <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-2xs overflow-hidden">
-                                    <div className="px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between">
+                                    <div className="px-3.5 py-2.5 bg-slate-100/70 dark:bg-slate-800/70 border-b border-slate-300 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">
                                       <div className="flex items-center space-x-2">
                                         <History className="w-4 h-4 text-teal-600 dark:text-teal-400" />
                                         <h5 className="font-bold text-slate-800 dark:text-slate-200 text-xs">
-                                          Item History & Audit Trail: [{item.ItemID}] {item.ItemName}
+                                          Item History &amp; Audit Trail: [{item.ItemID}] {item.ItemName}
                                         </h5>
                                       </div>
-                                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
-                                        {getItemHistoryLogs(item.ItemID).length} recorded transaction{getItemHistoryLogs(item.ItemID).length === 1 ? '' : 's'}
-                                      </span>
+                                      <div className="flex items-center gap-2.5">
+                                        {getItemHistoryLogs(item.ItemID).length > 0 && (
+                                          <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/70 border border-teal-200 dark:border-teal-800 text-[10.5px] font-semibold text-teal-700 dark:text-teal-300">
+                                            <FileText className="w-3 h-3" />
+                                            Click any trail entry to preview full slip in PDF Viewer
+                                          </span>
+                                        )}
+                                        <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                          {getItemHistoryLogs(item.ItemID).length} recorded transaction{getItemHistoryLogs(item.ItemID).length === 1 ? '' : 's'}
+                                        </span>
+                                      </div>
                                     </div>
 
-                                    <div className="max-h-52 overflow-y-auto">
+                                    <div className="max-h-56 overflow-y-auto">
                                       {getItemHistoryLogs(item.ItemID).length === 0 ? (
                                         <div className="p-4 text-center text-xs text-slate-400 italic">
                                           {item.Description ? (
@@ -2141,7 +2019,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                                         </div>
                                       ) : (
                                         <table className="w-full text-left text-xs border-collapse">
-                                          <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-mono text-[10px] uppercase border-b border-slate-200 dark:border-slate-800 sticky top-0">
+                                          <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-mono text-[10px] uppercase border-b border-slate-200 dark:border-slate-800 sticky top-0 z-10">
                                             <tr>
                                               <th className="py-2 px-3">Date / Time</th>
                                               <th className="py-2 px-3">Type</th>
@@ -2150,15 +2028,47 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                                               <th className="py-2 px-3">Recipient / Dept / Supplier</th>
                                               <th className="py-2 px-3">Issuer</th>
                                               <th className="py-2 px-3">Details / Reason</th>
+                                              <th className="py-2 px-3 text-center">PDF Slip</th>
                                             </tr>
                                           </thead>
                                           <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
                                             {getItemHistoryLogs(item.ItemID).map((log) => {
                                               const isDelivery = log.Type === 'DELIVERY';
                                               const isIssue = log.Type === 'ISSUE';
+                                              const slipItemCount = countSlipItemsForMovementLog({
+                                                log,
+                                                movementLogs: safeMovementLogs,
+                                                issuedDocs: safeIssuedDocs,
+                                                receivedDocs: safeReceivedDocs,
+                                                adjustmentDocs: safeAdjustmentDocs,
+                                              });
 
                                               return (
-                                                <tr key={log.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                                                <tr
+                                                  key={log.id}
+                                                  role="button"
+                                                  tabIndex={0}
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleMovementLogRowClick(log);
+                                                  }}
+                                                  onKeyDown={(e) => {
+                                                    if (e.key === 'Enter' || e.key === ' ') {
+                                                      e.preventDefault();
+                                                      e.stopPropagation();
+                                                      handleMovementLogRowClick(log);
+                                                    }
+                                                  }}
+                                                  title={
+                                                    slipItemCount > 1
+                                                      ? `Click to preview complete voucher (${slipItemCount} items processed on this slip) in Authentic PDF Viewer`
+                                                      : 'Click to preview voucher slip in Authentic PDF Viewer'
+                                                  }
+                                                  aria-label={`Preview ${log.Type} slip ${log.DocumentRef || log.id} in Authentic PDF Viewer${
+                                                    slipItemCount > 1 ? ` (${slipItemCount} items on slip)` : ''
+                                                  }`}
+                                                  className="hover:bg-teal-50/80 dark:hover:bg-teal-950/35 active:bg-teal-100/70 dark:active:bg-teal-900/40 transition cursor-pointer group focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500"
+                                                >
                                                   <td className="py-2 px-3 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                                     <SearchHighlightText text={log.Timestamp} query={searchQuery} />
                                                   </td>
@@ -2189,7 +2099,19 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                                                     </span>
                                                   </td>
                                                   <td className="py-2 px-3 font-mono text-[11px] text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                                                    <SearchHighlightText text={log.DocumentRef || log.id} query={searchQuery} />
+                                                    <div className="inline-flex items-center gap-1.5">
+                                                      <span className="font-semibold group-hover:text-teal-700 dark:group-hover:text-teal-300 group-hover:underline">
+                                                        <SearchHighlightText text={log.DocumentRef || log.id} query={searchQuery} />
+                                                      </span>
+                                                      {slipItemCount > 1 && (
+                                                        <span
+                                                          className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9.5px] font-sans font-bold bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700"
+                                                          title={`This slip includes ${slipItemCount} items processed together — all will be shown`}
+                                                        >
+                                                          {slipItemCount} items
+                                                        </span>
+                                                      )}
+                                                    </div>
                                                   </td>
                                                   <td className="py-2 px-3 text-slate-700 dark:text-slate-300 truncate max-w-[150px]">
                                                     <SearchHighlightText text={log.DeptName || (isDelivery ? 'Stock Receiving' : 'General')} query={searchQuery} />
@@ -2199,6 +2121,20 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
                                                   </td>
                                                   <td className="py-2 px-3 text-slate-500 dark:text-slate-400 truncate max-w-[180px]">
                                                     <SearchHighlightText text={log.DiscrepancyNotes || log.DiscrepancyReason || log.AdjustmentReason || 'Standard Movement'} query={searchQuery} />
+                                                  </td>
+                                                  <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                    <button
+                                                      type="button"
+                                                      onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleMovementLogRowClick(log);
+                                                      }}
+                                                      className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10.5px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 group-hover:bg-teal-600 group-hover:text-white group-hover:border-teal-600 transition cursor-pointer"
+                                                      title="Preview full slip in Authentic PDF Viewer"
+                                                    >
+                                                      <FileText className="w-3 h-3 shrink-0" />
+                                                      <span>Preview</span>
+                                                    </button>
                                                   </td>
                                                 </tr>
                                               );

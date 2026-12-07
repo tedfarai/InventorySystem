@@ -94,7 +94,7 @@ export const DraggableResizableModal: React.FC<DraggableResizableModalProps> = (
   showControls = true,
   closeOnBackdropClick: _closeOnBackdropClick = true,
   closeOnEsc = true,
-  zIndex = 'z-40',
+  zIndex = 'z-50',
   modalId,
   'aria-label': ariaLabel,
   'aria-modal': ariaModal = true,

@@ -11,7 +11,8 @@ const ExportCenter = lazy(() => import('./components/export/ExportCenter').then(
 const StyleGuide = lazy(() => import('./components/styleguide/StyleGuide').then((module) => ({ default: module.StyleGuide })));
 const DocumentViewerModal = lazy(() => import('./components/simulator/DocumentViewerModal').then((module) => ({ default: module.DocumentViewerModal })));
 import type { DisplayableDocument } from './components/simulator/DocumentViewerModal';
-import { MovementLogEntry, IssuedDocument, ReceivedDocument, AdjustmentDocument, StockItem } from './types';
+import { MovementLogEntry, StockItem } from './types';
+import { resolveMovementDocumentFromLog } from './utils/movementDocumentResolver';
 import { useSqliteProcurement } from './hooks/useSqliteProcurement';
 import { Database, Loader2, Sparkles, RefreshCw } from 'lucide-react';
 import { ToastProvider, useToast } from './context/ToastContext';
@@ -583,100 +584,17 @@ function AppContent() {
   };
 
   const handleOpenAuditMovementDocument = (log: MovementLogEntry) => {
-    const docRef = log.DocumentRef || log.id;
-
-    if (log.Type === 'DELIVERY' || docRef.startsWith('GRN-') || docRef.startsWith('BRV-')) {
-      const matchedReceivedDoc = receivedDocs.find((d) => d.voucherNumber === docRef);
-      const isBrv = docRef.startsWith('BRV-') || (log.DeptID && log.DeptID !== 'N/A');
-      const deliveryDoc: ReceivedDocument = matchedReceivedDoc || {
-        docType: 'DELIVERY',
-        voucherTitle: isBrv ? 'BULK RECEIVE VOUCHER (BRV)' : undefined,
-        voucherNumber: docRef,
-        timestamp: log.Timestamp,
-        deliveryRef: docRef,
-        SupplierName: log.SupplierName,
-        supplier: log.SupplierName,
-        deptID: log.DeptID && log.DeptID !== 'N/A' ? log.DeptID : undefined,
-        deptName: log.DeptID && log.DeptID !== 'N/A' ? log.DeptName : undefined,
-        deptHeadName: log.DeptHead && log.DeptHead !== 'N/A' ? log.DeptHead : undefined,
-        deptHeadEmail: log.DeptEmail && log.DeptEmail !== 'N/A' ? log.DeptEmail : undefined,
-        issuerID: log.IssuerID,
-        issuerName: log.IssuerName || 'Rachel Pickard',
-        issuerRole: 'Procurement Manager',
-        items: [
-          {
-            ItemID: log.ItemID,
-            ItemName: log.ItemName,
-            Category: 'Stationery',
-            Qty: log.Qty,
-            Unit: 'Units',
-          },
-        ],
-        pdfFileName: `${isBrv ? 'BRV' : 'GRN'}_${docRef}.pdf`,
-        folderPath: `${masterFolderPath}\\Received_Items\\`,
-        fullSavedPath: `${masterFolderPath}\\Received_Items\\${isBrv ? 'BRV' : 'GRN'}_${docRef}.pdf`,
-      };
-      setSelectedAuditMovementDoc({ type: 'DELIVERY', data: deliveryDoc });
-      return;
-    }
-
-    if (log.Type === 'ADJUSTMENT' || docRef.startsWith('ADJ-')) {
-      const matchedAdjDoc = adjustmentDocs.find((d) => d.voucherNumber === docRef);
-      const adjDoc: AdjustmentDocument = matchedAdjDoc || {
-        docType: 'ADJUSTMENT',
-        voucherNumber: docRef,
-        timestamp: log.Timestamp,
-        countRef: log.CountRef || `COUNT-${docRef}`,
-        reasonCode: 'COUNT_DISCREPANCY',
-        reasonLabel: log.DiscrepancyReason || 'Physical Count Adjustment',
-        notes: log.DiscrepancyNotes || `Audit log entry ${log.id}`,
-        issuerID: log.IssuerID,
-        issuerName: log.IssuerName || 'Rachel Pickard',
-        issuerRole: 'Procurement Manager',
-        items: [
-          {
-            ItemID: log.ItemID,
-            ItemName: log.ItemName,
-            Category: 'Stationery',
-            SystemQty: log.Qty,
-            PhysicalQty: log.Qty,
-            VarianceQty: 0,
-            Unit: 'Units',
-          },
-        ],
-        pdfFileName: `Adj_${docRef}.pdf`,
-        folderPath: `${masterFolderPath}\\Adjustments\\`,
-        fullSavedPath: `${masterFolderPath}\\Adjustments\\Adj_${docRef}.pdf`,
-      };
-      setSelectedAuditMovementDoc({ type: 'ADJUSTMENT', data: adjDoc });
-      return;
-    }
-
-    // Default: Requisition Issue
-    const matchedIssuedDoc = issuedDocs.find((d) => d.slipNumber === docRef);
-    const issueDoc: IssuedDocument = matchedIssuedDoc || {
-      docType: 'ISSUE',
-      slipNumber: docRef,
-      timestamp: log.Timestamp,
-      deptID: log.DeptID,
-      deptName: log.DeptName,
-      deptHeadName: log.DeptHead,
-      deptHeadEmail: log.DeptEmail,
-      issuerID: log.IssuerID,
-      issuerName: log.IssuerName || 'Rachel Pickard',
-      items: [
-        {
-          ItemID: log.ItemID,
-          ItemName: log.ItemName,
-          Category: 'Stationery',
-          Qty: log.Qty,
-        },
-      ],
-      pdfFileName: `IssueSlip_${docRef}.pdf`,
-      folderPath: `${masterFolderPath}\\Issued_Items\\`,
-      fullSavedPath: `${masterFolderPath}\\Issued_Items\\IssueSlip_${docRef}.pdf`,
-    };
-    setSelectedAuditMovementDoc({ type: 'ISSUE', data: issueDoc });
+    const resolvedDoc = resolveMovementDocumentFromLog({
+      log,
+      movementLogs: asArray<MovementLogEntry>(movementLogs),
+      stockItems: safeStockItems,
+      admins: asArray(admins),
+      receivedDocs: asArray(receivedDocs),
+      issuedDocs: asArray(issuedDocs),
+      adjustmentDocs: asArray(adjustmentDocs),
+      masterFolderPath,
+    });
+    setSelectedAuditMovementDoc(resolvedDoc);
   };
 
   if (!isDbReady) {

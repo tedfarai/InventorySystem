@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Menu,
@@ -30,6 +31,11 @@ import {
   diagnoseSyncFailure,
   HeaderSyncBarTone,
 } from '../../utils/syncProgress';
+import {
+  activatePopover,
+  deactivatePopover,
+  subscribePopoverClose,
+} from '../../utils/popoverLayerManager';
 
 interface StickyTopHeaderProps {
   onToggleSidebar: () => void;
@@ -148,25 +154,83 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
   const [isFailurePanelOpen, setIsFailurePanelOpen] = React.useState(false);
   const [retryingMutationId, setRetryingMutationId] = React.useState<string | null>(null);
   const [isUserMenuOpen, setIsUserMenuOpen] = React.useState(false);
+  const [userMenuZIndex, setUserMenuZIndex] = React.useState(48);
+  const [userMenuCoords, setUserMenuCoords] = React.useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const userMenuRef = React.useRef<HTMLDivElement>(null);
+  const userButtonRef = React.useRef<HTMLButtonElement>(null);
+  const userDropdownRef = React.useRef<HTMLDivElement>(null);
   const prevHasErrorsRef = React.useRef(false);
 
-  React.useEffect(() => {
+  const USER_MENU_POPOVER_ID = 'header-user-menu';
+
+  const closeUserMenu = React.useCallback(() => {
     setIsUserMenuOpen(false);
-  }, [currentUser?.IssuerID]);
+    deactivatePopover(USER_MENU_POPOVER_ID);
+  }, []);
+
+  React.useEffect(() => {
+    closeUserMenu();
+  }, [currentUser?.IssuerID, closeUserMenu]);
+
+  React.useEffect(() => {
+    return subscribePopoverClose(USER_MENU_POPOVER_ID, () => {
+      setIsUserMenuOpen(false);
+    });
+  }, []);
+
+  const updateUserMenuPosition = React.useCallback(() => {
+    const btn = userButtonRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const gap = 6;
+    const width = Math.min(240, vw - margin * 2);
+    const rawLeft = rect.right - width;
+    const left = Math.max(margin, Math.min(rawLeft, vw - width - margin));
+    const top = Math.max(margin, rect.bottom + gap);
+    const maxHeight = Math.max(160, vh - top - margin);
+    setUserMenuCoords({ top, left, width, maxHeight });
+  }, []);
+
+  React.useLayoutEffect(() => {
+    if (!isUserMenuOpen) {
+      setUserMenuCoords(null);
+      return;
+    }
+    updateUserMenuPosition();
+
+    const handleReposition = () => updateUserMenuPosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
+    };
+  }, [isUserMenuOpen, updateUserMenuPosition]);
 
   React.useEffect(() => {
     if (!isUserMenuOpen) return;
 
     const handlePointerDown = (e: PointerEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setIsUserMenuOpen(false);
+      const target = e.target as Node;
+      const clickedButton = userMenuRef.current?.contains(target) || userButtonRef.current?.contains(target);
+      const clickedDropdown = userDropdownRef.current?.contains(target);
+      if (!clickedButton && !clickedDropdown) {
+        closeUserMenu();
       }
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsUserMenuOpen(false);
+        closeUserMenu();
+        userButtonRef.current?.focus();
       }
     };
 
@@ -176,7 +240,7 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isUserMenuOpen]);
+  }, [isUserMenuOpen, closeUserMenu]);
 
   const effectivePendingMutations = React.useMemo<OfflineMutation[]>(() => {
     if (pendingMutations.length > 0) return pendingMutations;
@@ -366,9 +430,18 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
               className="relative pl-1 sm:pl-1.5 border-l border-slate-200 dark:border-slate-800 shrink-0"
             >
               <button
+                ref={userButtonRef}
                 id="btn-header-user-menu"
                 type="button"
-                onClick={() => setIsUserMenuOpen((prev) => !prev)}
+                onClick={() => {
+                  if (isUserMenuOpen) {
+                    closeUserMenu();
+                  } else {
+                    const nextZ = activatePopover(USER_MENU_POPOVER_ID);
+                    setUserMenuZIndex(nextZ);
+                    setIsUserMenuOpen(true);
+                  }
+                }}
                 aria-haspopup="menu"
                 aria-expanded={isUserMenuOpen}
                 aria-controls="header-user-menu-dropdown"
@@ -399,17 +472,24 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
                 />
               </button>
 
-              <AnimatePresence>
-                {isUserMenuOpen && (
-                  <motion.div
+              {typeof document !== 'undefined' &&
+                isUserMenuOpen &&
+                userMenuCoords &&
+                createPortal(
+                  <div
+                    ref={userDropdownRef}
                     id="header-user-menu-dropdown"
                     role="menu"
                     aria-labelledby="btn-header-user-menu"
-                    initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                    transition={{ duration: 0.14, ease: 'easeOut' }}
-                    className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl z-50 overflow-hidden"
+                    style={{
+                      position: 'fixed',
+                      top: userMenuCoords.top,
+                      left: userMenuCoords.left,
+                      width: userMenuCoords.width,
+                      maxHeight: userMenuCoords.maxHeight,
+                      zIndex: userMenuZIndex,
+                    }}
+                    className="overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl animate-in fade-in zoom-in-95 duration-150 origin-top-right"
                   >
                     {/* Signed-in User Summary */}
                     <div className="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-slate-800">
@@ -439,7 +519,7 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
                           type="button"
                           role="menuitem"
                           onClick={() => {
-                            setIsUserMenuOpen(false);
+                            closeUserMenu();
                             onOpenAccountDetails();
                           }}
                           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
@@ -455,7 +535,7 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
                           type="button"
                           role="menuitem"
                           onClick={() => {
-                            setIsUserMenuOpen(false);
+                            closeUserMenu();
                             onOpenLogin();
                           }}
                           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer whitespace-nowrap"
@@ -471,7 +551,7 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
                           type="button"
                           role="menuitem"
                           onClick={() => {
-                            setIsUserMenuOpen(false);
+                            closeUserMenu();
                             void onLogout();
                           }}
                           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-semibold text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition-colors cursor-pointer whitespace-nowrap"
@@ -481,9 +561,9 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
                         </button>
                       )}
                     </div>
-                  </motion.div>
+                  </div>,
+                  document.body
                 )}
-              </AnimatePresence>
             </div>
           ) : (
             <button

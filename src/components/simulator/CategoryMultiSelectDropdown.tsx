@@ -1,6 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Filter, RotateCcw } from 'lucide-react';
 import { ItemCategory } from '../../types';
+import {
+  activatePopover,
+  deactivatePopover,
+  subscribePopoverClose,
+} from '../../utils/popoverLayerManager';
 
 interface CategoryOptionMeta {
   value: ItemCategory;
@@ -46,21 +52,76 @@ export const CategoryMultiSelectDropdown: React.FC<CategoryMultiSelectDropdownPr
   className = '',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverZIndex, setPopoverZIndex] = useState(46);
+  const [popoverCoords, setPopoverCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    maxHeight: number;
+  } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const POPOVER_ID = 'category-multiselect';
+
+  const closeMenu = useCallback(() => {
+    setIsOpen(false);
+    deactivatePopover(POPOVER_ID);
+  }, []);
+
+  useEffect(() => {
+    return subscribePopoverClose(POPOVER_ID, () => {
+      setIsOpen(false);
+    });
+  }, []);
+
+  const updatePopoverPosition = useCallback(() => {
+    const btn = triggerRef.current;
+    if (!btn || typeof window === 'undefined') return;
+    const rect = btn.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+    const gap = 8;
+    const width = vw >= 640 ? Math.min(320, vw - margin * 2) : Math.min(288, vw - margin * 2);
+    const rawLeft = vw >= 640 ? rect.right - width : rect.left;
+    const left = Math.max(margin, Math.min(rawLeft, vw - width - margin));
+    const top = Math.max(margin, rect.bottom + gap);
+    const maxHeight = Math.max(180, vh - top - margin);
+    setPopoverCoords({ top, left, width, maxHeight });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPopoverCoords(null);
+      return;
+    }
+    updatePopoverPosition();
+
+    const handleReposition = () => updatePopoverPosition();
+    window.addEventListener('resize', handleReposition);
+    window.addEventListener('scroll', handleReposition, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('resize', handleReposition);
+      window.removeEventListener('scroll', handleReposition, { capture: true });
+    };
+  }, [isOpen, updatePopoverPosition]);
 
   useEffect(() => {
     if (!isOpen) return;
 
     const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
+      const target = event.target as Node;
+      const insideTrigger = containerRef.current?.contains(target);
+      const insidePopover = popoverRef.current?.contains(target);
+      if (!insideTrigger && !insidePopover) {
+        closeMenu();
       }
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsOpen(false);
+        closeMenu();
         triggerRef.current?.focus();
       }
     };
@@ -71,7 +132,7 @@ export const CategoryMultiSelectDropdown: React.FC<CategoryMultiSelectDropdownPr
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
   const isFiltered = selectedCategories.length > 0 && selectedCategories.length < CATEGORY_OPTIONS.length;
 
@@ -110,7 +171,15 @@ export const CategoryMultiSelectDropdown: React.FC<CategoryMultiSelectDropdownPr
         ref={triggerRef}
         id="btn-category-multiselect-dropdown"
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (isOpen) {
+            closeMenu();
+          } else {
+            const nextZ = activatePopover(POPOVER_ID);
+            setPopoverZIndex(nextZ);
+            setIsOpen(true);
+          }
+        }}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         aria-label="Filter inventory by one or more product categories"
@@ -143,13 +212,25 @@ export const CategoryMultiSelectDropdown: React.FC<CategoryMultiSelectDropdownPr
         />
       </button>
 
-      {isOpen && (
+      {typeof document !== 'undefined' &&
+        isOpen &&
+        popoverCoords &&
+        createPortal(
         <div
+          ref={popoverRef}
           id="category-multiselect-popover"
           role="listbox"
           aria-multiselectable="true"
           aria-label="Product categories filter"
-          className="absolute left-0 sm:right-0 sm:left-auto top-full mt-2 w-72 sm:w-80 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-40 overflow-hidden text-xs"
+          style={{
+            position: 'fixed',
+            top: popoverCoords.top,
+            left: popoverCoords.left,
+            width: popoverCoords.width,
+            maxHeight: popoverCoords.maxHeight,
+            zIndex: popoverZIndex,
+          }}
+          className="overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl text-xs animate-in fade-in zoom-in-95 duration-150 origin-top-right"
         >
           {/* Header */}
           <div className="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -250,7 +331,8 @@ export const CategoryMultiSelectDropdown: React.FC<CategoryMultiSelectDropdownPr
               );
             })}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

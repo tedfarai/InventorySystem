@@ -14,6 +14,11 @@ import {
   X,
   HelpCircle,
 } from 'lucide-react';
+import {
+  activatePopover,
+  deactivatePopover,
+  subscribePopoverClose,
+} from '../../utils/popoverLayerManager';
 
 export interface ColumnVisibilityState {
   rowNumber: boolean;
@@ -110,9 +115,22 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
   buttonVariant = 'secondary',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
+  const [popoverZIndex, setPopoverZIndex] = useState(46);
   const [popoverCoords, setPopoverCoords] = useState<PopoverCoords | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const POPOVER_ID = 'table-view-options';
+
+  const closeMenu = useCallback(() => {
+    setIsOpen(false);
+    deactivatePopover(POPOVER_ID);
+  }, []);
+
+  useEffect(() => {
+    return subscribePopoverClose(POPOVER_ID, () => {
+      setIsOpen(false);
+    });
+  }, []);
 
   const hiddenCount = countHiddenColumns(visibility);
   const isAllVisible = hiddenCount === 0;
@@ -191,7 +209,7 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
         buttonRef.current &&
         !buttonRef.current.contains(event.target as Node)
       ) {
-        setIsOpen(false);
+        closeMenu();
       }
     }
 
@@ -201,13 +219,13 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
   // Escape key to close
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape' && isOpen) {
-        setIsOpen(false);
+        closeMenu();
         buttonRef.current?.focus();
       }
     }
@@ -217,7 +235,7 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
   const toggleColumn = (key: keyof ColumnVisibilityState) => {
     const updated = {
@@ -249,11 +267,12 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
           left: popoverCoords.left,
           width: popoverCoords.width,
           maxHeight: popoverCoords.maxHeight,
+          zIndex: popoverZIndex,
           ...(popoverCoords.placement === 'top'
             ? { bottom: popoverCoords.bottom }
             : { top: popoverCoords.top }),
         }}
-        className={`overflow-y-auto bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl z-[45] p-3 sm:p-4 text-xs font-sans animate-in fade-in zoom-in-95 duration-150 ${
+        className={`overflow-y-auto bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700 rounded-2xl shadow-2xl p-3 sm:p-4 text-xs font-sans animate-in fade-in zoom-in-95 duration-150 ${
           popoverCoords.placement === 'top' ? 'origin-bottom-right' : 'origin-top-right'
         } text-slate-800 dark:text-slate-200`}
       >
@@ -272,7 +291,7 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={closeMenu}
               className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
               title="Close options"
             >
@@ -503,7 +522,7 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
             </span>
             <button
               type="button"
-              onClick={() => setIsOpen(false)}
+              onClick={closeMenu}
               className="px-3 py-1 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-lg transition cursor-pointer"
             >
               Done
@@ -519,7 +538,15 @@ export const TableViewOptionsMenu: React.FC<TableViewOptionsMenuProps> = ({
         ref={buttonRef}
         id="btn-table-view-options"
         type="button"
-        onClick={() => setIsOpen((prev) => !prev)}
+        onClick={() => {
+          if (isOpen) {
+            closeMenu();
+          } else {
+            const nextZ = activatePopover(POPOVER_ID);
+            setPopoverZIndex(nextZ);
+            setIsOpen(true);
+          }
+        }}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         aria-label="Table View Options - customize visible inventory columns"
