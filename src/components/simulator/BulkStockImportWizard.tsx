@@ -18,29 +18,38 @@ export const BulkStockImportWizard: React.FC<BulkStockImportWizardProps> = ({
   onClose,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileReadId = useRef(0);
   const [fileName, setFileName] = useState('');
   const [validation, setValidation] = useState<StockImportValidationResult | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [commitError, setCommitError] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
 
   const handleFile = async (file?: File) => {
     if (!file) return;
+    const readId = ++fileReadId.current;
     setFileName(file.name);
+    setValidation(null);
     setCommitError(null);
     setParseError(null);
+    setIsReading(true);
     try {
       const result = validateStockCsv(await file.text(), existingItems);
+      if (readId !== fileReadId.current) return;
       setValidation(result);
       setParseError(result.errors.length > 0 ? result.errors.join(' ') : null);
     } catch (error) {
+      if (readId !== fileReadId.current) return;
       setValidation(null);
       setParseError(error instanceof Error ? error.message : 'Unable to read the selected CSV file.');
+    } finally {
+      if (readId === fileReadId.current) setIsReading(false);
     }
   };
 
   const invalidRows = validation?.rows.filter((row) => row.errors.length > 0) ?? [];
-  const canCommit = Boolean(validation?.items.length) && invalidRows.length === 0 && !parseError;
+  const canCommit = !isReading && Boolean(validation?.items.length) && invalidRows.length === 0 && !parseError;
   const csvValue = (row: StockImportValidationResult['rows'][number], header: string) => {
     const columnIndex = validation?.headers.indexOf(header) ?? -1;
     return columnIndex >= 0 ? row.values[columnIndex] || '—' : '—';
@@ -107,11 +116,15 @@ export const BulkStockImportWizard: React.FC<BulkStockImportWizardProps> = ({
               accept=".csv,text/csv"
               className="sr-only"
               aria-label="Choose stock CSV file"
-              onChange={(event) => void handleFile(event.currentTarget.files?.[0])}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                void handleFile(file);
+              }}
             />
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-500">
+            <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isReading || isImporting} className="inline-flex items-center gap-2 rounded-lg bg-teal-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-teal-500 disabled:cursor-not-allowed disabled:opacity-50">
               <Upload className="h-4 w-4" />
-              Choose CSV file
+              {isReading ? 'Reading CSV…' : 'Choose CSV file'}
             </button>
             <span className="text-xs text-slate-600 dark:text-slate-300">{fileName || 'No file selected'}</span>
           </div>
@@ -124,7 +137,13 @@ export const BulkStockImportWizard: React.FC<BulkStockImportWizardProps> = ({
           </div>
         )}
 
-        {validation && (
+        {isReading && (
+          <p role="status" className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800 dark:border-teal-900 dark:bg-teal-950/40 dark:text-teal-200">
+            Reading and validating {fileName}…
+          </p>
+        )}
+
+        {validation && !isReading && (
           <section aria-label="CSV validation results" className="space-y-3">
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-bold text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">

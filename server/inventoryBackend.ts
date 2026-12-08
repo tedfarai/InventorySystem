@@ -22,6 +22,7 @@ import type {
   MovementLogEntry,
   ReceivedDocument,
   StockAdjustmentRequest,
+  StockAdjustmentRequestItem,
   StockItem,
 } from '../src/types.ts';
 import {
@@ -660,6 +661,15 @@ export class InventoryBackend {
             throw new Error('Your account does not have permission to submit stock adjustment requests.');
           }
           assertActor(user, requestChanges.added, ['requesterId', 'issuerId']);
+          const sanitizedRequests = new Map(
+            requestChanges.added.map((request) => [
+              String(request.id),
+              sanitizeAdjustmentRequestSubmission(request, user),
+            ])
+          );
+          next.adjustmentRequests = next.adjustmentRequests.map(
+            (request) => sanitizedRequests.get(request.id) ?? request
+          );
         }
         if (requestChanges.changed.length || requestChanges.removed.length) {
           if (!hasPermission(user, 'approveAdjustmentRequests')) {
@@ -765,6 +775,84 @@ function collectActiveTimedAdjustmentItemIds(requests: StockAdjustmentRequest[],
     }
   }
   return ids;
+}
+
+function sanitizeAdjustmentRequestSubmission(
+  request: Record<string, unknown>,
+  user: AdminUser
+): StockAdjustmentRequest {
+  if (request.status !== 'PENDING') {
+    throw new Error('New adjustment requests must start in the PENDING state.');
+  }
+  if (
+    typeof request.id !== 'string' ||
+    !request.id.trim() ||
+    typeof request.createdAt !== 'string' ||
+    typeof request.requestTitle !== 'string' ||
+    !Array.isArray(request.items) ||
+    request.items.length === 0 ||
+    !request.items.every(isStockAdjustmentRequestItem)
+  ) {
+    throw new Error('A valid adjustment request with at least one valid item is required.');
+  }
+
+  const items = request.items.map((item) => ({
+    ItemID: item.ItemID,
+    ItemName: item.ItemName,
+    Category: item.Category,
+    CurrentSystemQty: item.CurrentSystemQty,
+    ProposedPhysicalQty: item.ProposedPhysicalQty,
+    VarianceQty: item.VarianceQty,
+    Unit: item.Unit,
+    ...(item.UnitPrice !== undefined ? { UnitPrice: item.UnitPrice } : {}),
+    ...(item.Currency !== undefined ? { Currency: item.Currency } : {}),
+    ...(item.BaseCurrency !== undefined ? { BaseCurrency: item.BaseCurrency } : {}),
+    ...(item.NormalizedUnitPrice !== undefined ? { NormalizedUnitPrice: item.NormalizedUnitPrice } : {}),
+    ...(item.TotalVarianceCost !== undefined ? { TotalVarianceCost: item.TotalVarianceCost } : {}),
+    ...(item.NormalizedVarianceCost !== undefined ? { NormalizedVarianceCost: item.NormalizedVarianceCost } : {}),
+    ReasonCode: item.ReasonCode,
+    ReasonLabel: item.ReasonLabel,
+    CountRef: item.CountRef,
+    Notes: item.Notes,
+  }));
+
+  return {
+    id: request.id,
+    createdAt: request.createdAt,
+    requesterId: user.IssuerID,
+    requesterName: user.IssuerName,
+    requesterRole: user.Role,
+    requestTitle: request.requestTitle,
+    status: 'PENDING',
+    items,
+  };
+}
+
+function isStockAdjustmentRequestItem(value: unknown): value is StockAdjustmentRequestItem {
+  if (!isRecord(value)) return false;
+  const validCategories = ['Stationery', 'Cleaning', 'General'];
+  const validReasons = ['COUNT_DISCREPANCY', 'DAMAGED_STOCK', 'EXPIRED_OBSOLETE', 'AUDIT_CORRECTION', 'FOUND_STOCK'];
+  const requiredStrings = ['ItemID', 'ItemName', 'Unit', 'ReasonLabel', 'CountRef', 'Notes'];
+  const requiredNumbers = ['CurrentSystemQty', 'ProposedPhysicalQty', 'VarianceQty'];
+  if (
+    requiredStrings.some((key) => typeof value[key] !== 'string') ||
+    requiredNumbers.some((key) => typeof value[key] !== 'number' || !Number.isFinite(value[key])) ||
+    !validCategories.includes(String(value.Category)) ||
+    !validReasons.includes(String(value.ReasonCode))
+  ) {
+    return false;
+  }
+  const optionalNumbers = ['UnitPrice', 'NormalizedUnitPrice', 'TotalVarianceCost', 'NormalizedVarianceCost'];
+  if (optionalNumbers.some((key) => value[key] !== undefined && (typeof value[key] !== 'number' || !Number.isFinite(value[key])))) {
+    return false;
+  }
+  return (
+    (value.Currency === undefined || value.Currency === 'USD' || value.Currency === 'ZWG') &&
+    (value.BaseCurrency === undefined || value.BaseCurrency === 'USD' || value.BaseCurrency === 'ZWG') &&
+    (value.isAdjusted === undefined || typeof value.isAdjusted === 'boolean') &&
+    (value.adjustedAt === undefined || typeof value.adjustedAt === 'string') &&
+    (value.voucherNumber === undefined || typeof value.voucherNumber === 'string')
+  );
 }
 
 function assertActor(user: AdminUser, records: Record<string, unknown>[], actorKeys: string[]): void {
