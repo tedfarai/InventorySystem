@@ -219,6 +219,7 @@ test('allows Super Admin to assign and restrict per-user permissions and enforce
         { DeptID: 'DEP99', DeptName: 'QA Testing', DeptHeadName: 'QA Lead', DeptHeadEmail: 'qa@example.com' },
       ],
     });
+
     assert.equal(committedDept.revision, snapshot.revision + 1);
 
     // STAFF010 still cannot delete stock items without deleteStockItems permission
@@ -259,6 +260,106 @@ test('allows Super Admin to assign and restrict per-user permissions and enforce
         ],
       }),
       /permission to issue stock/,
+    );
+  } finally {
+    if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
+    else process.env.INITIAL_ADMIN_PASSWORD = previousPassword;
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('prevents request submitters from granting their own timed stock adjustments', async () => {
+  const previousPassword = process.env.INITIAL_ADMIN_PASSWORD;
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'inventory-adjustment-request-test-'));
+  process.env.INITIAL_ADMIN_PASSWORD = 'temporary-test-password';
+
+  try {
+    const backend = await InventoryBackend.open(path.join(directory, 'inventory.sqlite'));
+    await backend.addUser({
+      IssuerID: 'STAFF020',
+      IssuerName: 'Adjustment Request Staff',
+      Role: 'Staff',
+      Active: true,
+    }, 'staff-secret-password');
+    const staffSession = await backend.login('STAFF020', 'staff-secret-password', 'test');
+    const snapshot = backend.getState();
+    const stockItem = snapshot.state.stockItems[0];
+    assert.ok(stockItem);
+
+    const maliciousRequest = {
+      id: 'SAR-TEST-01',
+      createdAt: new Date().toISOString(),
+      requesterId: 'STAFF020',
+      requesterName: 'Adjustment Request Staff',
+      requesterRole: 'Staff',
+      requestTitle: 'Physical count',
+      status: 'TIMED_ACCESS_GRANTED',
+      items: [{
+        ItemID: stockItem.ItemID,
+        ItemName: stockItem.ItemName,
+        Category: stockItem.Category,
+        CurrentSystemQty: stockItem.Qty,
+        ProposedPhysicalQty: stockItem.Qty + 1,
+        VarianceQty: 1,
+        Unit: stockItem.Unit,
+        ReasonCode: 'COUNT_DISCREPANCY',
+        ReasonLabel: 'Count discrepancy',
+        CountRef: 'COUNT-01',
+        Notes: '',
+      }],
+      timedAccessWindow: {
+        grantedToIssuerId: 'STAFF020',
+        grantedToIssuerName: 'Adjustment Request Staff',
+        durationMinutes: 60,
+        startTime: new Date().toISOString(),
+        endTime: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+        allowedItemIds: [stockItem.ItemID],
+        isActive: true,
+        grantedBy: 'STAFF020',
+      },
+    };
+
+    await assert.rejects(
+      backend.commitState(staffSession.user, snapshot.revision, {
+        ...snapshot.state,
+        adjustmentRequests: [maliciousRequest, ...snapshot.state.adjustmentRequests],
+      }),
+      /must start in the PENDING state/,
+    );
+
+    const retrySnapshot = backend.getState();
+    const submittedRequest = {
+      ...maliciousRequest,
+      status: 'PENDING',
+      reviewedBy: 'STAFF020',
+      superiorAdminNotes: 'Self-approved',
+      items: [{ ...maliciousRequest.items[0], isAdjusted: true, voucherNumber: 'SELF-APPROVED' }],
+    };
+    const committed = await backend.commitState(staffSession.user, retrySnapshot.revision, {
+      ...retrySnapshot.state,
+      adjustmentRequests: [submittedRequest, ...retrySnapshot.state.adjustmentRequests],
+    });
+    const storedRequest = committed.state.adjustmentRequests.find((request) => request.id === submittedRequest.id);
+
+    assert.ok(storedRequest);
+    assert.equal(storedRequest.status, 'PENDING');
+    assert.equal(storedRequest.requesterId, staffSession.user.IssuerID);
+    assert.equal(storedRequest.requesterName, staffSession.user.IssuerName);
+    assert.equal(storedRequest.timedAccessWindow, undefined);
+    assert.equal(storedRequest.reviewedBy, undefined);
+    assert.equal(storedRequest.superiorAdminNotes, undefined);
+    assert.equal(storedRequest.items[0].isAdjusted, undefined);
+    assert.equal(storedRequest.items[0].voucherNumber, undefined);
+
+    const changedStock = committed.state.stockItems.map((item, index) =>
+      index === 0 ? { ...item, Qty: item.Qty + 1 } : item
+    );
+    await assert.rejects(
+      backend.commitState(staffSession.user, committed.revision, {
+        ...committed.state,
+        stockItems: changedStock,
+      }),
+      /cannot modify stock without edit permission/,
     );
   } finally {
     if (previousPassword === undefined) delete process.env.INITIAL_ADMIN_PASSWORD;
