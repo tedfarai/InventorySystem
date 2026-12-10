@@ -21,10 +21,20 @@
     <meta name="msapplication-config" content="/browserconfig.xml" />
     <meta name="msapplication-tooltip" content="Paramount Exports Inventory" />
     <title>Paramount Exports — Stationery &amp; Cleaning Inventory</title>
+    <link rel="canonical" href="https://pexstationeryinvetory.web.app/" />
     <link rel="icon" type="image/png" href="/PEX%20Logo.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/pwa-192x192.png" />
+    <script>
+      if (window.location.hostname === 'pexstationeryinvetory.firebaseapp.com') {
+        const canonicalUrl = new URL(window.location.href);
+        canonicalUrl.protocol = 'https:';
+        canonicalUrl.hostname = 'pexstationeryinvetory.web.app';
+        canonicalUrl.port = '';
+        window.location.replace(canonicalUrl.href);
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
