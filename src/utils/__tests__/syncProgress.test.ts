@@ -8,11 +8,29 @@ import {
   diagnoseSyncFailure,
   summarizeMutationTypes,
 } from '../syncProgress';
-import { RealtimeSyncService } from '../../db/realtimeSyncService';
-import { authApi, clearInMemorySessionForTest } from '../../api/inventoryApi';
+import {
+  InventoryState,
+  RealtimeSyncService,
+  RemoteSyncAdapter,
+  RemoteSyncError,
+} from '../../db/realtimeSyncService';
 
-const originalFetch = globalThis.fetch;
 const originalNavigator = globalThis.navigator;
+
+function createEmptyInventoryState(): InventoryState {
+  return {
+    stockItems: [],
+    movementLogs: [],
+    admins: [],
+    departments: [],
+    managers: [],
+    issuedDocs: [],
+    receivedDocs: [],
+    adjustmentDocs: [],
+    adjustmentRequests: [],
+    backups: [],
+  };
+}
 
 function makeMutation(overrides: Partial<OfflineMutation> = {}): OfflineMutation {
   return {
@@ -34,8 +52,6 @@ function makeMutation(overrides: Partial<OfflineMutation> = {}): OfflineMutation
 }
 
 afterEach(() => {
-  clearInMemorySessionForTest();
-  globalThis.fetch = originalFetch;
   Object.defineProperty(globalThis, 'navigator', {
     value: originalNavigator,
     configurable: true,
@@ -288,62 +304,17 @@ describe('RealtimeSyncService incremental drain progress', () => {
       writable: true,
     });
 
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url === '/api/auth/setup') {
-        return new Response(
-          JSON.stringify({
-            user: { IssuerID: 'ADM001', IssuerName: 'Rachel Pickard', Role: 'Procurement Manager', Active: true },
-            token: 'drain-test-token',
-            expiresAt: Date.now() + 60_000,
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url === '/api/state' && (!init?.method || init.method === 'GET')) {
-        return new Response(
-          JSON.stringify({
-            revision: 4,
-            state: {
-              stockItems: [],
-              movementLogs: [],
-              admins: [],
-              departments: [],
-              managers: [],
-              issuedDocs: [],
-              receivedDocs: [],
-              adjustmentDocs: [],
-              adjustmentRequests: [],
-              backups: [],
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url === '/api/state' && init?.method === 'PUT') {
-        return new Response(
-          JSON.stringify({
-            revision: 5,
-            state: {
-              stockItems: [],
-              movementLogs: [],
-              admins: [],
-              departments: [],
-              managers: [],
-              issuedDocs: [],
-              receivedDocs: [],
-              adjustmentDocs: [],
-              adjustmentRequests: [],
-              backups: [],
-            },
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
-    }) as typeof fetch;
+    const adapter: RemoteSyncAdapter = {
+      async getState() {
+        return { revision: 4, state: createEmptyInventoryState() };
+      },
+      async commitState(state) {
+        return { revision: 5, state };
+      },
+    };
 
     const service = new RealtimeSyncService();
+    service.setRemoteAdapter(adapter);
     const progressEvents: SyncDrainProgress[] = [];
     const queueLengths: number[] = [];
 
@@ -353,11 +324,6 @@ describe('RealtimeSyncService incremental drain progress', () => {
         onPendingMutationsChange: (mutations) => queueLengths.push(mutations.length),
       });
 
-      await authApi.setupInitialAdmin({
-        issuerName: 'Rachel Pickard',
-        role: 'Procurement Manager',
-        password: 'very-strong-password-123',
-      });
       service.setAuthenticated(true);
 
       // Queue two transactions while offline
@@ -410,18 +376,7 @@ describe('RealtimeSyncService incremental drain progress', () => {
   it('records per-mutation failure metadata on 403/500 and supports selective retryFailedMutation and discardFailedMutation', async () => {
     let onlineFlag = false;
     let blockDeleteRequests = true;
-    let serverState: Record<string, unknown> = {
-      stockItems: [],
-      movementLogs: [],
-      admins: [],
-      departments: [],
-      managers: [],
-      issuedDocs: [],
-      receivedDocs: [],
-      adjustmentDocs: [],
-      adjustmentRequests: [],
-      backups: [],
-    };
+    let serverState: InventoryState = createEmptyInventoryState();
     let revision = 10;
 
     Object.defineProperty(globalThis, 'navigator', {
@@ -434,48 +389,28 @@ describe('RealtimeSyncService incremental drain progress', () => {
       writable: true,
     });
 
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input.toString();
-      if (url === '/api/auth/setup') {
-        return new Response(
-          JSON.stringify({
-            user: { IssuerID: 'ADM001', IssuerName: 'Rachel Pickard', Role: 'Procurement Manager', Active: true },
-            token: 'retry-test-token',
-            expiresAt: Date.now() + 60_000,
-          }),
-          { status: 201, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url === '/api/state' && (!init?.method || init.method === 'GET')) {
-        return new Response(
-          JSON.stringify({ revision, state: serverState }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      if (url === '/api/state' && init?.method === 'PUT') {
-        const body = JSON.parse(String(init.body || '{}'));
-        const incomingState = (body && body.state) || body;
-        const items = Array.isArray(incomingState?.stockItems) ? incomingState.stockItems : [];
+    const adapter: RemoteSyncAdapter = {
+      async getState() {
+        return { revision, state: serverState };
+      },
+      async commitState(incomingState) {
         if (blockDeleteRequests) {
-          return new Response(
-            JSON.stringify({ error: 'Only the superior administrator may delete or reconcile this batch.' }),
-            { status: 403, headers: { 'Content-Type': 'application/json' } }
+          throw new RemoteSyncError(
+            403,
+            'Only the superior administrator may delete or reconcile this batch.'
           );
         }
         revision += 1;
         serverState = {
           ...serverState,
-          stockItems: items,
+          stockItems: incomingState.stockItems,
         };
-        return new Response(
-          JSON.stringify({ revision, state: serverState }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } }
-        );
-      }
-      return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
-    }) as typeof fetch;
+        return { revision, state: serverState };
+      },
+    };
 
     const service = new RealtimeSyncService();
+    service.setRemoteAdapter(adapter);
     let latestQueue: OfflineMutation[] = [];
     const progressEvents: SyncDrainProgress[] = [];
 
@@ -487,11 +422,6 @@ describe('RealtimeSyncService incremental drain progress', () => {
         },
       });
 
-      await authApi.setupInitialAdmin({
-        issuerName: 'Rachel Pickard',
-        role: 'Procurement Manager',
-        password: 'very-strong-password-123',
-      });
       service.setAuthenticated(true);
 
       // Queue two distinct mutations offline
@@ -516,7 +446,7 @@ describe('RealtimeSyncService incremental drain progress', () => {
       const firstId = latestQueue[0].id;
       const secondId = latestQueue[1].id;
 
-      // Come online; server rejects batch with 403
+      // Come online; Firestore / adapter rejects batch with 403
       onlineFlag = true;
       const initialDrained = await service.drainPendingMutations({ reconnectedFromOffline: true });
       assert.equal(initialDrained, 0);
@@ -537,12 +467,12 @@ describe('RealtimeSyncService incremental drain progress', () => {
       const singleRetryOk = await service.retryFailedMutation(secondId);
       assert.equal(singleRetryOk, true);
 
-      // Second transaction is cleared & persisted to server; first remains FAILED until handled
+      // Second transaction is cleared & persisted; first remains FAILED until handled
       assert.equal(latestQueue.length, 1);
       assert.equal(latestQueue[0].id, firstId);
       assert.equal(latestQueue[0].status, 'FAILED');
       assert.equal(
-        (serverState.stockItems as Array<{ ItemID: string }>).some((s) => s.ItemID === 'CL-011'),
+        serverState.stockItems.some((s) => s.ItemID === 'CL-011'),
         true
       );
 

@@ -32,7 +32,7 @@ interface MasterStockSheetSkeletonProps {
  */
 export const MasterStockSheetSkeleton: React.FC<MasterStockSheetSkeletonProps> = ({
   rows = 12,
-  message = 'Loading inventory records from SQLite...',
+  message = 'Loading inventory records from Cloud Firestore...',
 }) => {
   const skeletonRows = Array.from({ length: rows });
 
@@ -42,7 +42,7 @@ export const MasterStockSheetSkeleton: React.FC<MasterStockSheetSkeletonProps> =
       role="status"
       aria-label="Loading Master Stock inventory"
     >
-      {/* Top Banner / SQLite indicator strip */}
+      {/* Top Banner / Firestore indicator strip */}
       <div className="flex items-center justify-between px-3 py-1.5 bg-slate-100/80 dark:bg-slate-900/80 rounded-xl border border-slate-200 dark:border-slate-800 text-xs">
         <div className="flex items-center space-x-2 text-slate-600 dark:text-slate-400">
           <Database className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 animate-pulse" />
@@ -201,7 +201,7 @@ interface AuditLogSkeletonProps {
  */
 export const AuditLogSkeleton: React.FC<AuditLogSkeletonProps> = ({
   rows = 10,
-  message = 'Loading transaction audit trail from SQLite...',
+  message = 'Loading transaction audit trail from Cloud Firestore...',
 }) => {
   const skeletonRows = Array.from({ length: rows });
 

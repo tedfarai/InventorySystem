@@ -42,15 +42,17 @@ export const BulkBatchUpdateModal: React.FC<BulkBatchUpdateModalProps> = ({
   const [reorderMode, setReorderMode] = useState<'fixed' | 'delta'>('fixed');
   const [fixedReorderValue, setFixedReorderValue] = useState<number>(15);
   const [deltaReorderValue, setDeltaReorderValue] = useState<number>(5);
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   if (!isOpen || selectedItems.length === 0) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!updateCategory && !updateReorderLevel) {
-      alert('Please select at least one property to batch update.');
+      setValidationError('Please select at least one property to batch update.');
       return;
     }
+    setValidationError(null);
 
     const payload: {
       category?: 'Stationery' | 'Cleaning' | 'General';
@@ -105,10 +107,18 @@ export const BulkBatchUpdateModal: React.FC<BulkBatchUpdateModalProps> = ({
           onClick={onClose}
           type="button"
           className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer"
+          aria-label="Close Batch Update Modal"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {validationError && (
+        <div className="mx-5 mt-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 flex items-center gap-2 font-medium">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>{validationError}</span>
+        </div>
+      )}
 
         {/* Selected Items summary chips */}
         <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 max-h-28 overflow-y-auto">

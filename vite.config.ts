@@ -1,10 +1,36 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import fs from 'node:fs';
 import path from 'path';
 import { defineConfig } from 'vite';
 
+function loadLocalFirebaseEnvFallback(): Record<string, string> {
+  if (process.env.VITE_FIREBASE_API_KEY) {
+    return {};
+  }
+  const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
+  if (!fs.existsSync(configPath)) {
+    return {};
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, string>;
+    const map: Record<string, string> = {};
+    if (parsed.apiKey) map['import.meta.env.VITE_FIREBASE_API_KEY'] = JSON.stringify(parsed.apiKey);
+    if (parsed.authDomain) map['import.meta.env.VITE_FIREBASE_AUTH_DOMAIN'] = JSON.stringify(parsed.authDomain);
+    if (parsed.projectId) map['import.meta.env.VITE_FIREBASE_PROJECT_ID'] = JSON.stringify(parsed.projectId);
+    if (parsed.storageBucket) map['import.meta.env.VITE_FIREBASE_STORAGE_BUCKET'] = JSON.stringify(parsed.storageBucket);
+    if (parsed.messagingSenderId) map['import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID'] = JSON.stringify(parsed.messagingSenderId);
+    if (parsed.appId) map['import.meta.env.VITE_FIREBASE_APP_ID'] = JSON.stringify(parsed.appId);
+    if (parsed.firestoreDatabaseId) map['import.meta.env.VITE_FIREBASE_DATABASE_ID'] = JSON.stringify(parsed.firestoreDatabaseId);
+    return map;
+  } catch {
+    return {};
+  }
+}
+
 export default defineConfig(() => ({
+  define: loadLocalFirebaseEnvFallback(),
   plugins: [
     react(),
     tailwindcss(),
@@ -22,7 +48,7 @@ export default defineConfig(() => ({
       manifest: {
         name: 'Paramount Exports — Stationery & Cleaning Inventory',
         short_name: 'Paramount',
-        description: 'Automated stationery and cleaning stock management system with offline-first persistence and PWA installation.',
+        description: 'Automated stationery and cleaning stock management system with offline-first Cloud Firestore persistence and PWA installation.',
         theme_color: '#0f172a',
         background_color: '#f8fafc',
         display: 'standalone',
@@ -86,11 +112,12 @@ export default defineConfig(() => ({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,txt,woff2,wasm}'],
-        globIgnores: ['**/sql-wasm-inline-*.js'],
+        globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,txt,woff2}'],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         importScripts: ['sw-custom.js'],
         navigateFallback: '/index.html',
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
       },
     }),
@@ -105,7 +132,8 @@ export default defineConfig(() => ({
           'vendor-icons': ['lucide-react'],
           'vendor-pdf': ['jspdf', 'pdfjs-dist'],
           'vendor-motion': ['motion'],
-          'vendor-db': ['idb', 'sql.js'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          'vendor-db': ['idb'],
         },
       },
     },

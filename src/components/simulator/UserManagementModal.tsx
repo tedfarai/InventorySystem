@@ -62,12 +62,15 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
   const [formData, setFormData] = useState<AdminUser>({
     IssuerID: '',
     IssuerName: '',
+    Email: '',
     Role: 'Procurement Assistant',
     Active: true,
   });
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [savingPermissionUserId, setSavingPermissionUserId] = useState<string | null>(null);
+  const [pendingDeactivateAdmin, setPendingDeactivateAdmin] = useState<AdminUser | null>(null);
+  const [isSendingResetEmail, setIsSendingResetEmail] = useState(false);
 
   const [formError, setFormError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -173,6 +176,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     setSelectedUserId(admin.IssuerID);
     setFormData({
       ...admin,
+      Email: admin.Email || `${admin.IssuerID.toLowerCase()}@paramountexports.local`,
       Permissions: resolveUserPermissions(admin),
     });
     setPassword('');
@@ -186,6 +190,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     setFormData({
       IssuerID: '',
       IssuerName: '',
+      Email: '',
       Role: 'Procurement Assistant',
       Active: true,
     });
@@ -200,6 +205,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
     const cleanId = formData.IssuerID.trim().toUpperCase();
     const cleanName = formData.IssuerName.trim();
+    const cleanEmail = (formData.Email || `${cleanId.toLowerCase()}@paramountexports.local`).trim().toLowerCase();
 
     if (!cleanId || !cleanName || (!editingId && password.length < 12)) {
       setFormError(
@@ -218,16 +224,10 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
           ...formData,
           IssuerID: editingId,
           IssuerName: cleanName,
+          Email: cleanEmail,
           Permissions: existing ? resolveUserPermissions(existing) : resolveUserPermissions(formData),
         };
         await onUpdateAdmin?.(updatedPayload);
-        if (password) {
-          if (password.length < 12) {
-            setFormError('New password must be at least 12 characters long.');
-            return;
-          }
-          await onResetPassword?.(editingId, password);
-        }
         setSuccessMsg(`User '${cleanName}' updated successfully.`);
         setSelectedUserId(editingId);
         setEditingId(null);
@@ -243,6 +243,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
             ...formData,
             IssuerID: cleanId,
             IssuerName: cleanName,
+            Email: cleanEmail,
             Permissions: defaultPerms,
           },
           password
@@ -263,6 +264,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     setFormData({
       IssuerID: '',
       IssuerName: '',
+      Email: '',
       Role: 'Procurement Assistant',
       Active: true,
     });
@@ -295,15 +297,39 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
     setFormError('');
     setSuccessMsg('');
     if (admin.IssuerID === 'ADM001') {
-      setFormError('Rachel Pickard (Superior Admin ADM001) cannot be deleted.');
+      setFormError('Rachel Pickard (Superior Admin ADM001) cannot be deactivated.');
       return;
     }
-    if (window.confirm(`Delete user account '${admin.IssuerName}' (${admin.IssuerID})?`)) {
-      onDeleteAdmin?.(admin.IssuerID);
-      setSuccessMsg(`Deleted account '${admin.IssuerName}' (${admin.IssuerID}).`);
-      if (selectedUserId === admin.IssuerID) {
+    setPendingDeactivateAdmin(admin);
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (!pendingDeactivateAdmin) return;
+    const target = pendingDeactivateAdmin;
+    setPendingDeactivateAdmin(null);
+    try {
+      await Promise.resolve(onDeleteAdmin?.(target.IssuerID));
+      setSuccessMsg(`Deactivated account '${target.IssuerName}' (${target.IssuerID}). User audit logs remain preserved.`);
+      if (selectedUserId === target.IssuerID) {
         setSelectedUserId('ADM001');
       }
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Failed to deactivate user account.');
+    }
+  };
+
+  const handleSendPasswordResetEmail = async (issuerId: string) => {
+    if (!onResetPassword) return;
+    setFormError('');
+    setSuccessMsg('');
+    setIsSendingResetEmail(true);
+    try {
+      await onResetPassword(issuerId, '');
+      setSuccessMsg(`Sent Firebase Password Reset Email for user ${issuerId}.`);
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Failed to send password reset email.');
+    } finally {
+      setIsSendingResetEmail(false);
     }
   };
 
@@ -444,6 +470,37 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
           </div>
         )}
 
+        {pendingDeactivateAdmin && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm Account Deactivation"
+            className="p-3.5 bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs"
+          >
+            <div className="flex items-center gap-2 text-rose-800 dark:text-rose-200 font-medium">
+              <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
+              <span>
+                Deactivate account <strong>{pendingDeactivateAdmin.IssuerName}</strong> ({pendingDeactivateAdmin.IssuerID})? Firestore user records are preserved for audit compliance.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPendingDeactivateAdmin(null)}
+                className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeactivate}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-bold cursor-pointer"
+              >
+                Confirm Deactivate
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Create / Edit Credentials Drawer */}
         {showCreateForm && (
           <form
@@ -464,7 +521,7 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 @[640px]:grid-cols-2 @[880px]:grid-cols-4 gap-3">
+            <div className="grid grid-cols-1 @[640px]:grid-cols-2 @[880px]:grid-cols-5 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Work ID (IssuerID)
@@ -494,6 +551,19 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Email (Firebase Auth)
+                </label>
+                <input
+                  type="email"
+                  value={formData.Email || ''}
+                  onChange={(e) => setFormData({ ...formData, Email: e.target.value })}
+                  placeholder="jane@paramountexports.com"
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Assigned Role
                 </label>
                 <select
@@ -511,19 +581,32 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                 </select>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  {editingId ? 'Reset Password (optional)' : 'Initial Password'}
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={editingId ? 'Leave blank to keep current' : 'Min 12 characters'}
-                  autoComplete="new-password"
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
+              {editingId ? (
+                <div className="flex flex-col justify-end">
+                  <button
+                    type="button"
+                    disabled={isSendingResetEmail || !onResetPassword}
+                    onClick={() => void handleSendPasswordResetEmail(editingId)}
+                    className="w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition cursor-pointer whitespace-nowrap"
+                  >
+                    {isSendingResetEmail ? 'Sending Reset...' : 'Send Password Reset Email'}
+                  </button>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Initial Password
+                  </label>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Min 12 characters"
+                    autoComplete="new-password"
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -663,8 +746,8 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({
                           type="button"
                           onClick={() => handleDelete(adm)}
                           className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition cursor-pointer"
-                          title={`Delete ${adm.IssuerName}`}
-                          aria-label={`Delete ${adm.IssuerName}`}
+                          title={`Deactivate ${adm.IssuerName}`}
+                          aria-label={`Deactivate ${adm.IssuerName}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

@@ -85,7 +85,7 @@ export const BulkStockImportWizard: React.FC<BulkStockImportWizardProps> = ({
           </div>
           <div>
             <h2 className="font-bold text-sm">Bulk Stock Import</h2>
-            <p className="text-[11px] text-slate-300">Upload, validate, then commit to the SQLite master stock table.</p>
+            <p className="text-[11px] text-slate-300">Upload, validate, then commit to the Cloud Firestore products collection.</p>
           </div>
         </div>
         <button type="button" onClick={onClose} disabled={isImporting} aria-label="Close stock import" className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-50">

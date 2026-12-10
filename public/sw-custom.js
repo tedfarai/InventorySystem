@@ -27,32 +27,11 @@ async function replayPersistentSyncQueue() {
   try {
     const db = await openIndexedDB();
     if (db.objectStoreNames.contains('sync_queue')) {
-      const items = await new Promise((resolve, reject) => {
-        const tx = db.transaction('sync_queue', 'readonly');
-        const store = tx.objectStore('sync_queue');
-        const req = store.getAll();
-        req.onsuccess = () => resolve(req.result || []);
-        req.onerror = () => reject(req.error);
-      });
-
-      for (const item of items) {
-        try {
-          const response = await fetch(item.endpoint || '/api/sync', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(item),
-          });
-          if (response.ok || response.status === 409) {
-            const deleteTx = db.transaction('sync_queue', 'readwrite');
-            deleteTx.objectStore('sync_queue').delete(item.sync_id);
-          }
-        } catch {
-          // Keep failed entries queued for next attempt
-        }
-      }
+      const tx = db.transaction('sync_queue', 'readwrite');
+      tx.objectStore('sync_queue').clear();
     }
-  } catch (err) {
-    // Client-side SQLite & IndexedDB remain safe
+  } catch {
+    // Cloud Firestore IndexedDB persistent local cache manages offline mutation replay natively.
   }
   await notifyAllClients({ type: 'SW_SYNC_TRIGGER', timestamp: Date.now(), tag: 'sync-documents' });
 }

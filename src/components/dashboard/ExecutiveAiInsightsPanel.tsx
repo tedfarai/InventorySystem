@@ -21,6 +21,7 @@ import {
 } from '../../utils/predictiveAnalytics';
 import { StockItem, MovementLogEntry } from '../../types';
 import { addJsonDataToWorksheet, downloadExcelWorkbook } from '../../utils/pwaExport';
+import { auth } from '../../firebase';
 
 interface ExecutiveAiInsightsPanelProps {
   stockItems: StockItem[];
@@ -128,9 +129,17 @@ export const ExecutiveAiInsightsPanel: React.FC<ExecutiveAiInsightsPanelProps> =
     setIsGeneratingAiMemo(true);
     setAiMemoError(null);
     try {
+      const fbUser = auth.currentUser;
+      if (!fbUser) {
+        throw new Error('Please sign in with your Firebase account to generate AI procurement insights.');
+      }
+      const idToken = await fbUser.getIdToken();
       const response = await fetch('/api/ai-insights', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           criticalCount: analyticsSummary.criticalItemsCount,
           totalItems: stockItems.length,

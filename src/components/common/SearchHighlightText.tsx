@@ -10,7 +10,7 @@ interface SearchHighlightTextProps {
 
 /**
  * Renders text with real-time distinct visual highlighting of terms matched by the
- * tokenized and stemmed SQLite search engine.
+ * tokenized and stemmed inventory search engine.
  */
 export const SearchHighlightText: React.FC<SearchHighlightTextProps> = ({
   text,

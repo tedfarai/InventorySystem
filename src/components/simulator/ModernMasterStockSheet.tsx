@@ -91,6 +91,7 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
   const [showBulkDeliveryConfirmModal, setShowBulkDeliveryConfirmModal] = useState(false);
   const [bulkDeliveryReviewItems, setBulkDeliveryReviewItems] = useState<BulkDeliveryReviewItem[]>([]);
   const [standaloneReceivedDoc, setStandaloneReceivedDoc] = useState<ReceivedDocument | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const isSuperiorAdmin = currentUser?.IssuerID === 'ADM001';
   const safeStockItems = Array.isArray(stockItems) ? stockItems : [];
@@ -215,9 +216,10 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
       }));
 
     if (cartItems.length === 0) {
-      alert('All selected items currently have 0 available quantity in stock.');
+      setActionNotice('All selected items currently have 0 available quantity in stock.');
       return;
     }
+    setActionNotice(null);
     if (onTriggerIssueModal) {
       onTriggerIssueModal(cartItems);
     }
@@ -297,7 +299,7 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
   };
 
   if (isLoading) {
-    return <MasterStockSheetSkeleton rows={12} message="Loading inventory records from SQLite..." />;
+    return <MasterStockSheetSkeleton rows={12} message="Loading inventory records from Cloud Firestore..." />;
   }
 
   return (
@@ -407,13 +409,30 @@ export const ModernMasterStockSheet: React.FC<ModernMasterStockSheetProps> = ({
           onCopySelectedClipboard={handleCopySelectedClipboard}
           onBulkDelete={() => {
             if (!isSuperiorAdmin) {
-              alert('Access Denied: Only Superior Admin Rachel Pickard (ADM001) can permanently delete stock items.');
+              setActionNotice('Access Denied: Only Superior Admin Rachel Pickard (ADM001) can permanently delete stock items.');
               return;
             }
+            setActionNotice(null);
             setShowBulkDeleteModal(true);
           }}
           isSuperiorAdmin={isSuperiorAdmin}
         />
+      )}
+
+      {actionNotice && (
+        <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2 font-medium">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>{actionNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionNotice(null)}
+            className="text-[11px] font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
       )}
 
       {/* Table Controls Bar with 'Table View Options' above Inventory Table */}

@@ -2,19 +2,20 @@
 
 ## 1. Core Architectural Specifications
 
-### A. 100% Offline Resilience & Caching Strategy
+### A. Offline Resilience & Caching Strategy
 - **Service Worker Lifecycle**: Built with `vite-plugin-pwa` and Workbox.
-- **Cache-First Asset Serving**: HTML, JS bundles, CSS, fonts, and inline icons (`lucide-react`) are cached in CacheStorage on first install/launch so the app opens instantly with zero network connectivity.
-- **Auto-Update & Versioning**: Register an auto-update Service Worker flow with `registerType: 'autoUpdate'` with custom prompt toasts when a new version is deployed.
+- **Cache-First & NetworkFirst Asset Serving**: HTML, JS bundles, CSS, fonts, icons (`lucide-react`), and app shell assets are precached by Workbox so the app launches instantly even with zero network connectivity. Never caches `/api/*` endpoints.
+- **Auto-Update & Versioning**: Registers an auto-update Service Worker flow with `registerType: 'autoUpdate'`, `cleanupOutdatedCaches: true`, and in-app network status telemetry (`OfflineStatusBadge`).
 
-### B. Full Embedded Database & Persistence Layer
-- **Local Embedded Database**:
-  - Browser-native **IndexedDB (via idb)** and **SQLite in the browser (via sql.js WebAssembly / IndexedDB)**.
-  - Zero-data-loss transaction commits for all `Master_Stock`, `Requisitions (RO)`, `Purchase Orders (PO)`, `Goods Received Notes (GRN)`, `Stock Issue Vouchers (SIV)`, and `Stock Adjustments (SAR)`.
+### B. Cloud Firestore & Multi-Tab Persistent Cache
+- **Cloud Database & Offline Sync**:
+  - **Firebase Authentication** (Email/Password) across web and installed PWA clients.
+  - **Cloud Firestore (`initializeFirestore`)** configured with `persistentLocalCache({ tabManager: persistentMultipleTabManager() })` plus browser **IndexedDB (via `idb`)** fallback queuing so transactions work offline across tabs and automatically sync via `runTransaction` and `onSnapshot` when connectivity resumes.
+  - Structured collections: `users/{uid}`, `products/{productId}`, `stock_movements/{movementId}`, plus operational stores for departments, managers, documents, adjustment requests, and backup snapshots.
 - **Offline Import / Export & File System Access API**:
   - Universal browser `window.showSaveFilePicker()` / `window.showOpenFilePicker()` (with automatic fallback to `<input type="file">` / Blob downloads) for:
     - Direct export to Excel (`.xlsx` via `xlsx` library).
-    - Database backup `.sqlite` / `.json` export and import.
+    - Database snapshot `.json` export and import.
     - PDF receipt and audit voucher generation via `jspdf` / `window.print()`.
 
 ### C. Native Desktop & Mobile PWA Installability
@@ -37,24 +38,29 @@
 │   ├── pwa-512x512.png
 │   └── maskable-icon.png
 ├── src/
+│   ├── firebase.ts              # Firebase Auth + Firestore multi-tab persistent cache init
+│   ├── services/
+│   │   └── firestoreInventory.ts # Firestore runTransaction & onSnapshot service
 │   ├── components/
-│   │   ├── simulator/ # ExcelSimulator, Spreadsheets, Dialogs, Vouchers
-│   │   │   └── tabs/  # MasterStockTab, RequisitionTab, StockAdjustmentTab, etc.
+│   │   ├── simulator/           # ExcelSimulator, Spreadsheets, Dialogs, Vouchers
+│   │   │   └── tabs/            # MasterStockTab, RequisitionTab, StockAdjustmentTab, etc.
 │   │   ├── pwa/
-│   │   │   ├── PWAInstallButton.tsx # Native install banner & prompt handler
+│   │   │   ├── PWAInstallButton.tsx   # Native install banner & prompt handler
 │   │   │   └── OfflineStatusBadge.tsx # Visual network & sync indicator
 │   ├── db/
-│   │   ├── offlineStorage.ts # IndexedDB / SQLite persistence adapter
-│   │   └── defaultSeeds.ts   # Default master inventory, departments, accounts
+│   │   ├── offlineStorage.ts    # IndexedDB offline cache adapter
+│   │   └── defaultSeeds.ts      # Default master inventory, departments, bootstrap seeds
 │   ├── hooks/
-│   │   ├── useSqliteProcurement.ts # Hook connected to client-side offline DB
+│   │   ├── useSqliteProcurement.ts # Main procurement state & Firestore sync hook
 │   │   └── usePwaInstall.ts        # Hook for beforeinstallprompt & offline status
-│   ├── types.ts # Procurement & inventory TypeScript definitions
+│   ├── types.ts                 # Procurement & inventory TypeScript definitions
 │   ├── utils/
-│   │   └── pwaExport.ts # Native File Export & Print Utilities
-│   ├── App.tsx  # Main App with PWA provider & toast containers
-│   └── main.tsx # Service Worker registration entry
-├── vite.config.ts # Configured with VitePWA & Workbox
+│   │   └── pwaExport.ts         # Native File Export & Print Utilities
+│   ├── App.tsx                  # Main App with PWA provider & toast containers
+│   └── main.tsx                 # Service Worker registration entry
+├── firestore.rules              # Role-based Firestore security rules
+├── firebase.json                # Firebase Hosting & Firestore configuration
+├── vite.config.ts               # Configured with VitePWA & Workbox
 ├── package.json
 └── tsconfig.json
 ```
@@ -62,15 +68,15 @@
 ---
 
 ## 3. Verified Features & Workflows
-1. **Master Inventory Sheet**: Real-time quantity balances, reorder level color-coding, unit thresholds, additions, and mutations.
-2. **Departmental Requisition Orders (RO)**: Multi-line item requests, budget validation, and issuing status.
-3. **Purchase Orders (PO) & GRN Lifecycle**: Supplier allocation, GRN variance calculation, automated batch inventory replenishment.
+1. **Master Inventory Sheet**: Real-time quantity balances synced via Firestore `onSnapshot`, reorder level color-coding, unit thresholds, additions, and mutations.
+2. **Departmental Requisition Orders (RO)**: Multi-line item requests, stock validation, and issuing status.
+3. **Purchase Orders (PO) & GRN Lifecycle**: Supplier allocation, GRN variance calculation, transactional batch inventory replenishment.
 4. **Stock Issue Vouchers (SIV)**: Departmental deductions, requisition fulfillment, and voucher numbering.
 5. **Stock Adjustment Governance**:
    - Reason coding (Shrinkage, Damage, Expiry, Audit Correction).
    - Time-limited authorized access window with locked request payloads.
    - Automatic batch closure and success confirmations upon final item reconciliation.
-6. **Role-Based Access Control (RBAC)**: Superior Admin (ADM001), Store Clerks, and Department Approver profiles.
-7. **100% Offline Testing**: Works seamlessly with airplane mode or offline networks.
-8. **Bulk Stock CSV Import**: The Simulator validates required stock columns, category codes, quantities, and duplicate item IDs before committing the full batch transactionally to SQLite; invalid rows prevent the commit.
-9. **Executive Demand Prediction**: The Executive Dashboard uses up to 180 days of issue and negative-adjustment movement history to estimate daily consumption, forecast future demand, and suggest reorder dates using the configured supplier lead time.
+6. **Role-Based Access Control (RBAC)**: Superior Admin (`ADM001`), Managers/Supervisors, and Operators enforced via Firebase Auth + Firestore Security Rules.
+7. **Offline Resilience**: Full read/write operation via Firestore `persistentLocalCache` and IndexedDB offline queue.
+8. **Bulk Stock CSV Import**: Validates required stock columns, category codes, quantities, and duplicate item IDs before committing transactionally to Cloud Firestore.
+9. **Executive Demand Prediction**: Uses up to 180 days of issue and negative-adjustment movement history to estimate daily consumption, forecast future demand, and suggest reorder dates using the configured supplier lead time.

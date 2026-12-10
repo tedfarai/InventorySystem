@@ -111,7 +111,7 @@ export interface BuildCategoryPatternsOptions {
 }
 
 /**
- * Aggregates SQLite/state stockItems and historical movementLogs into clean per-category
+ * Aggregates Firestore/state stockItems and historical movementLogs into clean per-category
  * pattern summaries suitable for both deterministic baseline display and AI forecast prompts.
  * Pure & read-only: never mutates input arrays or historical logs.
  */

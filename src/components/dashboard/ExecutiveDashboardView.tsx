@@ -1051,8 +1051,8 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
 
             <div className="py-3 space-y-2.5 text-xs">
               <div className="flex justify-between items-center p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
-                <span className="text-slate-600 dark:text-slate-300">SQLite 3 WASM Engine</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">Sandboxed &amp; Active</span>
+                <span className="text-slate-600 dark:text-slate-300">Cloud Firestore Persistent Cache</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">Multi-Tab &amp; Active</span>
               </div>
               <div className="flex justify-between items-center p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700">
                 <span className="text-slate-600 dark:text-slate-300">Automatic Backup Vault Snapshots</span>
@@ -1116,7 +1116,7 @@ export const ExecutiveDashboardView: React.FC<ExecutiveDashboardViewProps> = ({
                 { key: 'pendingAdjustments', label: 'Pending Stock Adjustments', desc: 'Authorizations awaiting review' },
                 { key: 'categoryDistribution', label: 'Category Stock Distribution', desc: 'Stationery vs Cleaning vs General' },
                 { key: 'departmentConsumption', label: 'Top Department Consumption', desc: 'Departments requisitioning the most items' },
-                { key: 'systemStorageStatus', label: 'Offline Database & Vault Health', desc: 'SQLite storage and snapshot stats' },
+                { key: 'systemStorageStatus', label: 'Offline Database & Vault Health', desc: 'Firestore offline cache and snapshot stats' },
               ].map((w) => (
                 <label
                   key={w.key}

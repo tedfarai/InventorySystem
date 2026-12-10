@@ -33,6 +33,7 @@ import {
   buildCategoryMovementPatterns,
 } from '../../utils/categoryReorderForecast';
 import { formatLocalDateIso, formatReadableIsoDate, isValidIsoDate } from '../../utils/stockForecastService';
+import { auth } from '../../firebase';
 
 interface ExecutiveAiCategoryReorderViewProps {
   stockItems: StockItem[];
@@ -152,9 +153,17 @@ export const ExecutiveAiCategoryReorderView: React.FC<ExecutiveAiCategoryReorder
     setIsLoading(true);
     setAiError(null);
     try {
+      const fbUser = auth.currentUser;
+      if (!fbUser) {
+        throw new Error('Please sign in with your Firebase account to run AI category forecasting.');
+      }
+      const idToken = await fbUser.getIdToken();
       const response = await fetch('/api/ai/category-reorder-forecast', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify(patternSummary),
       });
 

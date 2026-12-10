@@ -1,7 +1,7 @@
 {
   "name": "Paramount Exports — Stationery & Cleaning Inventory",
   "short_name": "Paramount",
-  "description": "Automated stationery and cleaning stock management system with offline-first persistence and PWA installation.",
+  "description": "Automated stationery and cleaning stock management system with offline-first Cloud Firestore persistence and PWA installation.",
   "start_url": "/",
   "scope": "/",
   "id": "/",

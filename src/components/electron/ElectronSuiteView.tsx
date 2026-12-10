@@ -68,7 +68,7 @@ export const ElectronSuiteView: React.FC<ElectronSuiteViewProps> = ({
             }`}
           >
             <Terminal className="w-4 h-4 text-teal-400" />
-            <span>Offline SQLite Query Studio</span>
+            <span>Firestore Query Studio</span>
           </button>
 
           <button

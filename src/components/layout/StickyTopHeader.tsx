@@ -345,14 +345,14 @@ export const StickyTopHeader: React.FC<StickyTopHeaderProps> = ({
 
         {/* Right: Offline Status, Refresh, Backup Reminders, Theme Toggle & User Avatar */}
         <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
-          {/* Refresh SQLite Data Button */}
+          {/* Refresh Firestore Sync Button */}
           {onRefreshData && (
             <button
               onClick={() => onRefreshData()}
               disabled={isRefreshing}
               className="p-1 rounded-lg text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center disabled:opacity-50"
-              title="Refresh SQLite Data"
-              aria-label="Refresh SQLite Database"
+              title="Refresh Firestore Data"
+              aria-label="Refresh Cloud Firestore Database"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-teal-500' : ''}`} />
             </button>

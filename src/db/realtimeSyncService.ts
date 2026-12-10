@@ -49,14 +49,34 @@ import {
   mergeAdjustmentRequests,
 } from './crdtLwwEngine';
 import { detectPlatform } from '../utils/platformDetector';
-import { sqliteBridge } from '../utils/sqliteBridge';
-import {
-  InventoryApiError,
-  inventoryApi,
-  isSessionAuthenticated,
-  subscribeSessionAuth,
-} from '../api/inventoryApi';
-import type { InventoryState } from '../api/inventoryApi';
+
+export interface InventoryState {
+  stockItems: StockItem[];
+  movementLogs: MovementLogEntry[];
+  admins: AdminUser[];
+  departments: Department[];
+  managers: Manager[];
+  issuedDocs: IssuedDocument[];
+  receivedDocs: ReceivedDocument[];
+  adjustmentDocs: AdjustmentDocument[];
+  adjustmentRequests: StockAdjustmentRequest[];
+  backups: BackupSnapshot[];
+}
+
+export class RemoteSyncError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'RemoteSyncError';
+    this.status = status;
+  }
+}
+
+export interface RemoteSyncAdapter {
+  getState: () => Promise<{ revision: number; state: InventoryState }>;
+  commitState: (state: InventoryState) => Promise<{ revision: number; state: InventoryState }>;
+  importState?: (state: Partial<InventoryState>) => Promise<{ revision: number; state: InventoryState }>;
+}
 
 export type SyncMessage =
   | { type: 'STOCK_CHANGED'; payload: StockItem[]; issuer?: AdminUser; mutationId?: string }
@@ -108,11 +128,11 @@ export class RealtimeSyncService {
   private presenceTimer: any = null;
   private queueDrainTimer: any = null;
   private serverRefreshTimer: any = null;
-  private unsubscribeSessionAuth: (() => void) | null = null;
+  private remoteAdapter: RemoteSyncAdapter | null = null;
   private serverRevision = 0;
   private currentPresenceId: string | null = null;
   private isInitialized = false;
-  private isAuthenticated = isSessionAuthenticated();
+  private isAuthenticated = false;
   private clientId = getLocalClientId();
 
   // In-Memory Synchronized Caches
@@ -173,6 +193,10 @@ export class RealtimeSyncService {
     }
   }
 
+  setRemoteAdapter(adapter: RemoteSyncAdapter | null) {
+    this.remoteAdapter = adapter;
+  }
+
   async syncRemoteState(state: InventoryState, revision?: number): Promise<void> {
     if (typeof revision === 'number' && revision >= 0) {
       this.serverRevision = revision;
@@ -222,18 +246,8 @@ export class RealtimeSyncService {
     this.onPendingMutationsChangeCb = callbacks.onPendingMutationsChange;
     this.onSyncProgressCb = callbacks.onSyncProgress;
     this.onAuthRequiredCb = callbacks.onAuthRequired;
-    this.isAuthenticated = this.isAuthenticated || isSessionAuthenticated();
     this.wasOffline = typeof navigator !== 'undefined' ? !navigator.onLine : false;
     this.updateSyncProgress({ ...IDLE_SYNC_PROGRESS });
-
-    this.unsubscribeSessionAuth = subscribeSessionAuth((authenticated) => {
-      if (!authenticated) {
-        this.setAuthenticated(false);
-        this.onAuthRequiredCb?.();
-      } else {
-        this.setAuthenticated(true);
-      }
-    });
 
     this.updateSyncStatus('SYNCING');
 
@@ -252,17 +266,17 @@ export class RealtimeSyncService {
       this.cachedBackups = this.isAuthenticated ? localState.backups || [] : [];
       this.cachedPendingMutations = localState.pendingMutations || [];
 
-      if (this.isAuthenticated && navigator.onLine && this.cachedPendingMutations.length === 0) {
+      if (this.remoteAdapter && this.isAuthenticated && navigator.onLine && this.cachedPendingMutations.length === 0) {
         try {
-          const remote = await inventoryApi.getState();
+          const remote = await this.remoteAdapter.getState();
           this.serverRevision = remote.revision;
           this.setCachedState(remote.state);
           await this.persistCurrentState();
         } catch (error) {
-          if (error instanceof InventoryApiError && error.status === 401) {
+          if (error instanceof RemoteSyncError && error.status === 401) {
             this.setAuthenticated(false);
             this.onAuthRequiredCb?.();
-          } else if (error instanceof InventoryApiError && error.status === 0) {
+          } else if (error instanceof RemoteSyncError && error.status === 0) {
             console.info('[RealtimeSyncService] Server unavailable; using the last local snapshot.');
           } else {
             throw error;
@@ -359,20 +373,20 @@ export class RealtimeSyncService {
   }
 
   private async refreshServerState(): Promise<void> {
-    if (!this.isAuthenticated) return;
+    if (!this.isAuthenticated || !this.remoteAdapter) return;
     try {
-      const remote = await inventoryApi.getState();
+      const remote = await this.remoteAdapter.getState();
       if (remote.revision <= this.serverRevision || this.cachedPendingMutations.length > 0) return;
       this.serverRevision = remote.revision;
       this.setCachedState(remote.state);
       await this.persistCurrentState();
     } catch (error) {
-      if (error instanceof InventoryApiError && error.status === 401) {
+      if (error instanceof RemoteSyncError && error.status === 401) {
         this.setAuthenticated(false);
         this.onAuthRequiredCb?.();
         return;
       }
-      if (error instanceof InventoryApiError && error.status === 0) {
+      if (error instanceof RemoteSyncError && error.status === 0) {
         this.updateSyncStatus('OFFLINE');
         return;
       }
@@ -666,7 +680,7 @@ export class RealtimeSyncService {
     }
   }
 
-  private setCachedState(state: Awaited<ReturnType<typeof inventoryApi.getState>>['state']) {
+  private setCachedState(state: InventoryState) {
     this.cachedStock = state.stockItems;
     this.cachedLogs = state.movementLogs;
     this.cachedAdmins = state.admins;
@@ -694,8 +708,12 @@ export class RealtimeSyncService {
     const operation = this.serverCommitQueue.then(async () => {
       if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
       if (!this.isAuthenticated) return false;
+      if (!this.remoteAdapter) {
+        await this.persistCurrentState();
+        return true;
+      }
       try {
-        const result = await inventoryApi.commitState({
+        const result = await this.remoteAdapter.commitState({
           stockItems: this.cachedStock,
           movementLogs: this.cachedLogs,
           admins: this.cachedAdmins,
@@ -712,15 +730,15 @@ export class RealtimeSyncService {
         await this.persistCurrentState();
         return true;
       } catch (error) {
-        if (error instanceof InventoryApiError && error.status === 0) return false;
-        if (error instanceof InventoryApiError && error.status === 401) {
+        if (error instanceof RemoteSyncError && error.status === 0) return false;
+        if (error instanceof RemoteSyncError && error.status === 401) {
           this.setAuthenticated(false);
           this.onAuthRequiredCb?.();
           return false;
         }
-        if (error instanceof InventoryApiError && error.status === 409) throw error;
+        if (error instanceof RemoteSyncError && error.status === 409) throw error;
         if ((typeof navigator === 'undefined' || navigator.onLine) && this.isAuthenticated) {
-          const remote = await inventoryApi.getState();
+          const remote = await this.remoteAdapter.getState();
           this.serverRevision = remote.revision;
           this.setCachedState(remote.state);
           await this.persistCurrentState();
@@ -1337,9 +1355,25 @@ export class RealtimeSyncService {
   }
 
   async importInventoryState(state: Partial<InventoryState>) {
-    const result = await inventoryApi.importState(state);
-    this.serverRevision = result.revision;
-    this.setCachedState(result.state);
+    if (this.remoteAdapter?.importState) {
+      const result = await this.remoteAdapter.importState(state);
+      this.serverRevision = result.revision;
+      this.setCachedState(result.state);
+    } else {
+      const merged: InventoryState = {
+        stockItems: state.stockItems ?? this.cachedStock,
+        movementLogs: state.movementLogs ?? this.cachedLogs,
+        admins: state.admins ?? this.cachedAdmins,
+        departments: state.departments ?? this.cachedDepts,
+        managers: state.managers ?? this.cachedManagers,
+        issuedDocs: state.issuedDocs ?? this.cachedIssuedDocs,
+        receivedDocs: state.receivedDocs ?? this.cachedReceivedDocs,
+        adjustmentDocs: state.adjustmentDocs ?? this.cachedAdjDocs,
+        adjustmentRequests: state.adjustmentRequests ?? this.cachedAdjReqs,
+        backups: state.backups ?? this.cachedBackups,
+      };
+      this.setCachedState(merged);
+    }
     await this.persistCurrentState();
     await clearAllMutations();
     this.cachedPendingMutations = [];
@@ -1611,13 +1645,16 @@ export class RealtimeSyncService {
       let processedCount = 0;
 
       try {
-        if (options?.refreshBeforeCommit || mutations.some((m) => m.lastErrorStatus === 409 || m.status === 'FAILED')) {
+        if (
+          this.remoteAdapter &&
+          (options?.refreshBeforeCommit || mutations.some((m) => m.lastErrorStatus === 409 || m.status === 'FAILED'))
+        ) {
           try {
-            const remote = await inventoryApi.getState();
+            const remote = await this.remoteAdapter.getState();
             this.serverRevision = remote.revision;
             this.setCachedState(remote.state);
           } catch (refreshErr) {
-            if (refreshErr instanceof InventoryApiError && refreshErr.status === 401) {
+            if (refreshErr instanceof RemoteSyncError && refreshErr.status === 401) {
               this.setAuthenticated(false);
               this.onAuthRequiredCb?.();
               const msg = refreshErr.message || 'Authentication required. Sign in to sync queued transactions.';
@@ -1645,7 +1682,7 @@ export class RealtimeSyncService {
               });
               return 0;
             }
-            if (refreshErr instanceof InventoryApiError && refreshErr.status !== 404) {
+            if (refreshErr instanceof RemoteSyncError && refreshErr.status !== 404) {
               throw refreshErr;
             }
           }
@@ -1779,7 +1816,7 @@ export class RealtimeSyncService {
         }
       } catch (error) {
         console.warn('[RealtimeSyncService] Mutation drain failed:', error);
-        const errorStatus = error instanceof InventoryApiError ? error.status : undefined;
+        const errorStatus = error instanceof RemoteSyncError ? error.status : undefined;
         const message =
           error instanceof Error && error.message
             ? error.message
@@ -1924,9 +1961,9 @@ export class RealtimeSyncService {
 
     const remainingFailed = this.cachedPendingMutations.filter((m) => m.status === 'FAILED');
     if (this.cachedPendingMutations.length === 0) {
-      if ((typeof navigator === 'undefined' || navigator.onLine) && this.isAuthenticated) {
+      if (this.remoteAdapter && (typeof navigator === 'undefined' || navigator.onLine) && this.isAuthenticated) {
         try {
-          const remote = await inventoryApi.getState();
+          const remote = await this.remoteAdapter.getState();
           this.serverRevision = remote.revision;
           this.setCachedState(remote.state);
           await this.persistCurrentState();
@@ -1970,10 +2007,6 @@ export class RealtimeSyncService {
   cleanup() {
     this.stopPresenceHeartbeat();
     this.clearCompletedProgressTimer();
-    if (this.unsubscribeSessionAuth) {
-      this.unsubscribeSessionAuth();
-      this.unsubscribeSessionAuth = null;
-    }
     if (this.queueDrainTimer) clearInterval(this.queueDrainTimer);
     if (this.serverRefreshTimer) clearInterval(this.serverRefreshTimer);
     if (this.channel) {

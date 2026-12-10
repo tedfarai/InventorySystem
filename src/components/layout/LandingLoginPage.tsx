@@ -30,6 +30,12 @@ interface LandingLoginPageProps {
   needsInitialSetup?: boolean;
   onSuccess: (admin: AdminUser, password: string) => Promise<void> | void;
   onSetupInitialAdmin?: (params: { issuerName: string; role: string; password: string }) => Promise<void>;
+  onRegisterAccount?: (params: {
+    email: string;
+    displayName: string;
+    password: string;
+    roleTitle?: string;
+  }) => Promise<void>;
   isOffline?: boolean;
   onOpenInstallModal?: () => void;
   isInstallable?: boolean;
@@ -41,13 +47,14 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   needsInitialSetup = false,
   onSuccess,
   onSetupInitialAdmin,
+  onRegisterAccount,
   isOffline = false,
   onOpenInstallModal,
   isInstallable = false,
   embeddedInModal = false,
 }) => {
   const [selectedAdmin, setSelectedAdmin] = useState<AdminUser | null>(null);
-  const [directIssuerId, setDirectIssuerId] = useState('ADM001');
+  const [directIssuerId, setDirectIssuerId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,8 +62,10 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [showInstallBanner, setShowInstallBanner] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin');
 
-  // First-time server administrator setup state (when 0 accounts exist)
+  // Firebase Email/Password account registration / initial Superior Admin bootstrap state
+  const [registerEmail, setRegisterEmail] = useState('');
   const [setupName, setSetupName] = useState('Rachel Pickard');
   const [setupRole, setSetupRole] = useState('Procurement Manager');
   const [setupPassword, setSetupPassword] = useState('');
@@ -96,12 +105,17 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
     e.preventDefault();
     setErrorMsg('');
 
+    const rawIdentifier = directIssuerId.trim();
+    const isEmailIdentifier = rawIdentifier.includes('@');
+    const normalizedId = isEmailIdentifier ? rawIdentifier.toLowerCase() : rawIdentifier.toUpperCase();
+
     const targetAdmin: AdminUser | null = selectedAdmin
       ? selectedAdmin
-      : !needsInitialSetup && directIssuerId.trim()
+      : !needsInitialSetup && rawIdentifier
       ? {
-          IssuerID: directIssuerId.trim().toUpperCase(),
-          IssuerName: directIssuerId.trim().toUpperCase(),
+          Email: isEmailIdentifier ? normalizedId : undefined,
+          IssuerID: isEmailIdentifier ? normalizedId.split('@')[0].toUpperCase() : normalizedId,
+          IssuerName: rawIdentifier,
           Role: 'Staff',
           Active: true,
         }
@@ -111,7 +125,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
       setErrorMsg(
         safeAdmins.length > 0
           ? 'Please select your user profile from the left side panel.'
-          : 'Please enter your User ID.'
+          : 'Please enter your Email or Work ID.'
       );
       return;
     }
@@ -146,9 +160,13 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
   const handleSetupSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSetupError('');
-    if (!onSetupInitialAdmin) return;
+    if (!onSetupInitialAdmin && !onRegisterAccount) return;
+    if (onRegisterAccount && !registerEmail.trim().includes('@')) {
+      setSetupError('Please enter a valid email address.');
+      return;
+    }
     if (!setupName.trim()) {
-      setSetupError('Please enter the administrator full name.');
+      setSetupError('Please enter your full name.');
       return;
     }
     if (setupPassword.length < 12) {
@@ -162,13 +180,22 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
 
     setIsSubmitting(true);
     try {
-      await onSetupInitialAdmin({
-        issuerName: setupName.trim(),
-        role: setupRole.trim() || 'Procurement Manager',
-        password: setupPassword,
-      });
+      if (onRegisterAccount) {
+        await onRegisterAccount({
+          email: registerEmail.trim().toLowerCase(),
+          displayName: setupName.trim(),
+          roleTitle: setupRole.trim() || 'Procurement Manager',
+          password: setupPassword,
+        });
+      } else if (onSetupInitialAdmin) {
+        await onSetupInitialAdmin({
+          issuerName: setupName.trim(),
+          role: setupRole.trim() || 'Procurement Manager',
+          password: setupPassword,
+        });
+      }
     } catch (error) {
-      setSetupError(error instanceof Error ? error.message : 'Initial setup failed.');
+      setSetupError(error instanceof Error ? error.message : 'Account registration failed.');
     } finally {
       setIsSubmitting(false);
     }
@@ -384,9 +411,9 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                       ) : (
                         <div className="py-12 px-4 text-center text-xs text-slate-300 space-y-2.5">
                           <ShieldCheck className="w-7 h-7 text-emerald-400 mx-auto" />
-                          <p className="font-bold text-white text-sm">Account Directory Protected</p>
+                          <p className="font-bold text-white text-sm">Cloud Authentication Protected</p>
                           <p className="text-slate-400 max-w-xs mx-auto leading-relaxed">
-                            Enter your User ID (e.g. <span className="font-mono text-emerald-300">ADM001</span>) and password on the right to sign in and unlock the workspace.
+                            Sign in with your Email or Work ID (e.g. <span className="font-mono text-emerald-300">ADM001</span>) on the right, or create a new Firebase account. The first account provisioned becomes Superior Admin.
                           </p>
                         </div>
                       )
@@ -479,7 +506,7 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                 {/* Left Half Footer Info */}
                 <div className="pt-3 mt-3 border-t border-emerald-500/15 text-[11px] text-slate-400 flex items-center justify-between">
                   <span>Showing {filteredAdmins.length} registered profiles</span>
-                  <span className="font-mono text-[10px] text-emerald-400">Offline SQLite Verified</span>
+                  <span className="font-mono text-[10px] text-emerald-400">Firebase Offline Cache Active</span>
                 </div>
               </div>
 
@@ -492,19 +519,33 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                   embeddedInModal ? 'p-5 sm:p-6 lg:p-7' : 'p-6 sm:p-8 lg:p-10'
                 } flex flex-col justify-center bg-[linear-gradient(180deg,rgba(10,18,15,0.96),rgba(5,12,10,1))]`}
               >
-                {needsInitialSetup && safeAdmins.length === 0 && onSetupInitialAdmin ? (
-                  <div className="space-y-5 animate-in fade-in duration-200">
-                    <div className="space-y-1">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 bg-amber-500/10 border border-amber-400/30 px-2.5 py-0.5 rounded-full">
-                        <Crown className="w-3 h-3" />
-                        <span>First-Time Setup · ADM001</span>
+                {(needsInitialSetup || (authMode === 'register' && onRegisterAccount)) && safeAdmins.length === 0 ? (
+                  <div className="space-y-4 animate-in fade-in duration-200">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 bg-amber-500/10 border border-amber-400/30 px-2.5 py-0.5 rounded-full">
+                          <Crown className="w-3 h-3" />
+                          <span>Firebase Account Registration</span>
+                        </div>
+                        <h3 className="text-xl font-extrabold text-white tracking-tight">
+                          Create Inventory Account
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          First registered account automatically receives Superior Admin (ADM001) privileges.
+                        </p>
                       </div>
-                      <h3 className="text-xl font-extrabold text-white tracking-tight">
-                        Create Superior Administrator
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Provision the first server-verified administrator account (minimum 12-character password).
-                      </p>
+                      {!needsInitialSetup && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAuthMode('signin');
+                            setSetupError('');
+                          }}
+                          className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline cursor-pointer whitespace-nowrap"
+                        >
+                          Back to Sign In
+                        </button>
+                      )}
                     </div>
 
                     {setupError && (
@@ -517,7 +558,24 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                       </div>
                     )}
 
-                    <form onSubmit={handleSetupSubmit} className="space-y-3.5">
+                    <form onSubmit={handleSetupSubmit} className="space-y-3">
+                      {onRegisterAccount && (
+                        <div>
+                          <label htmlFor="setup-admin-email" className="block text-xs font-bold text-slate-300 mb-1">
+                            Work Email Address
+                          </label>
+                          <input
+                            id="setup-admin-email"
+                            type="email"
+                            value={registerEmail}
+                            onChange={(e) => setRegisterEmail(e.target.value)}
+                            placeholder="name@paramountexports.com"
+                            required
+                            className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          />
+                        </div>
+                      )}
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label htmlFor="setup-admin-name" className="block text-xs font-bold text-slate-300 mb-1">
@@ -586,23 +644,38 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                         className="w-full flex items-center justify-center space-x-2 py-3 px-6 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-600 rounded-xl shadow-md transition cursor-pointer"
                       >
                         <ShieldCheck className="w-4 h-4" />
-                        <span>{isSubmitting ? 'Creating Administrator...' : 'Create Superior Admin & Sign In'}</span>
+                        <span>{isSubmitting ? 'Creating Account...' : 'Create Account & Sign In'}</span>
                       </button>
                     </form>
                   </div>
                 ) : safeAdmins.length === 0 ? (
                   <div className="space-y-5 animate-in fade-in duration-200">
-                    <div className="space-y-1">
-                      <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-0.5 rounded-full">
-                        <Lock className="w-3 h-3" />
-                        <span>Credential Sign-In</span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-0.5 rounded-full">
+                          <Lock className="w-3 h-3" />
+                          <span>Firebase Email / Work ID Sign-In</span>
+                        </div>
+                        <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                          Sign In to Paramount Inventory
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                          Enter your Email address or Work ID and password to authenticate.
+                        </p>
                       </div>
-                      <h3 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                        Sign In to Paramount Inventory
-                      </h3>
-                      <p className="text-xs text-slate-400">
-                        Enter your User ID and server password to authenticate.
-                      </p>
+                      {onRegisterAccount && (
+                        <button
+                          type="button"
+                          id="btn-switch-to-register"
+                          onClick={() => {
+                            setAuthMode('register');
+                            setErrorMsg('');
+                          }}
+                          className="text-xs font-semibold text-emerald-300 hover:text-emerald-200 underline cursor-pointer whitespace-nowrap"
+                        >
+                          Register Account
+                        </button>
+                      )}
                     </div>
 
                     {errorMsg && (
@@ -618,17 +691,17 @@ export const LandingLoginPage: React.FC<LandingLoginPageProps> = ({
                     <form onSubmit={handleSubmit} className="space-y-4">
                       <div>
                         <label htmlFor="input-direct-issuer-id" className="block text-xs font-bold text-slate-300 mb-1.5">
-                          User ID
+                          Email or Work ID
                         </label>
                         <div className="relative">
                           <input
                             id="input-direct-issuer-id"
                             type="text"
                             value={directIssuerId}
-                            onChange={(e) => setDirectIssuerId(e.target.value.toUpperCase())}
-                            placeholder="ADM001"
+                            onChange={(e) => setDirectIssuerId(e.target.value)}
+                            placeholder="name@paramountexports.com or ADM001"
                             required
-                            className="w-full px-4 py-3 pl-10 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white uppercase font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
+                            className="w-full px-4 py-3 pl-10 bg-slate-950 border border-slate-700 rounded-xl text-xs sm:text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500 transition"
                           />
                           <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
                         </div>

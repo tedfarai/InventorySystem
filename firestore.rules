@@ -1,0 +1,437 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Helpers
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal) {
+      return !(field in data) || data[field] == null || ((data[field] is int || data[field] is float) && data[field] >= minVal);
+    }
+
+    function isSuperiorAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Superior Admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+
+    function isBootstrapCreate() {
+      return !exists(/databases/$(database)/documents/settings/bootstrap)
+        && existsAfter(/databases/$(database)/documents/settings/bootstrap)
+        && getAfter(/databases/$(database)/documents/settings/bootstrap).data.ownerUid == request.auth.uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validators
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'issuerId', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'issuerId',
+          'active', 'permissions', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && isValidString(data.email, 3, 254)
+        && isValidString(data.displayName, 1, 120)
+        && data.role in [
+          'Superior Admin',
+          'Procurement Manager',
+          'Procurement Supervisor',
+          'Procurement Assistant',
+          'Administrator',
+          'Master Inventory Controller',
+          'Inventory Controller',
+          'Manager',
+          'Supervisor',
+          'Staff',
+          'Operator'
+        ]
+        && isValidString(data.issuerId, 2, 32)
+        && data.active is bool
+        && (!('permissions' in data) || data.permissions is map);
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'sku', 'name', 'category', 'quantity', 'unit',
+          'minStockLevel', 'createdBy', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sku', 'name', 'category', 'quantity', 'unit', 'minStockLevel',
+          'unitPrice', 'currency', 'baseCurrency', 'normalizedUnitPrice',
+          'totalValue', 'normalizedTotalValue', 'location', 'version',
+          'supplierName', 'lastSupplier', 'lastReceivedDate', 'description',
+          'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
+        ])
+        && isValidString(data.sku, 1, 64)
+        && isValidString(data.name, 1, 200)
+        && data.category in ['Stationery', 'Cleaning', 'General']
+        && (data.quantity is int || data.quantity is float)
+        && data.quantity >= 0
+        && isValidString(data.unit, 1, 40)
+        && (data.minStockLevel is int || data.minStockLevel is float)
+        && data.minStockLevel >= 0
+        && isValidOptionalNumber(data, 'unitPrice', 0)
+        && isValidOptionalNumber(data, 'normalizedUnitPrice', 0)
+        && isValidOptionalNumber(data, 'totalValue', 0)
+        && isValidOptionalNumber(data, 'normalizedTotalValue', 0)
+        && isValidOptionalNumber(data, 'version', 0)
+        && (!('currency' in data) || data.currency in ['USD', 'ZWG'])
+        && (!('baseCurrency' in data) || data.baseCurrency in ['USD', 'ZWG'])
+        && isValidOptionalString(data, 'location', 120)
+        && isValidOptionalString(data, 'supplierName', 160)
+        && isValidOptionalString(data, 'lastSupplier', 160)
+        && isValidOptionalString(data, 'lastReceivedDate', 64)
+        && isValidOptionalString(data, 'description', 500)
+        && isValidString(data.createdBy, 1, 128)
+        && isValidString(data.updatedBy, 1, 128);
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'id', 'productId', 'itemName', 'type', 'quantityChange',
+          'previousQty', 'newQty', 'reason', 'performedBy', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'id', 'productId', 'itemName', 'type', 'quantityChange',
+          'previousQty', 'newQty', 'reason', 'performedBy', 'timestamp',
+          'deptId', 'deptName', 'deptHead', 'deptEmail', 'issuerId', 'issuerName',
+          'supplierName', 'issueSlipFileName', 'documentRef', 'status',
+          'adjustmentReason', 'discrepancyReason', 'discrepancyNotes', 'countRef',
+          'unitPrice', 'currency', 'baseCurrency', 'normalizedUnitPrice',
+          'totalValue', 'normalizedTotalValue', 'clientTimestamp'
+        ])
+        && isValidString(data.id, 1, 128)
+        && isValidString(data.productId, 1, 64)
+        && isValidString(data.itemName, 1, 200)
+        && data.type in ['IN', 'OUT', 'ADJUSTMENT']
+        && (data.quantityChange is int || data.quantityChange is float)
+        && (data.previousQty is int || data.previousQty is float) && data.previousQty >= 0
+        && (data.newQty is int || data.newQty is float) && data.newQty >= 0
+        && isValidString(data.reason, 0, 300)
+        && data.performedBy == request.auth.uid
+        && data.timestamp == request.time
+        && isValidOptionalString(data, 'deptId', 64)
+        && isValidOptionalString(data, 'deptName', 120)
+        && isValidOptionalString(data, 'deptHead', 120)
+        && isValidOptionalString(data, 'deptEmail', 254)
+        && isValidOptionalString(data, 'issuerId', 64)
+        && isValidOptionalString(data, 'issuerName', 120)
+        && isValidOptionalString(data, 'supplierName', 160)
+        && isValidOptionalString(data, 'issueSlipFileName', 200)
+        && isValidOptionalString(data, 'documentRef', 120)
+        && (!('status' in data) || data.status in ['Completed', 'Pending', 'Emailed', 'Adjusted'])
+        && isValidOptionalString(data, 'adjustmentReason', 120)
+        && isValidOptionalString(data, 'discrepancyReason', 120)
+        && isValidOptionalString(data, 'discrepancyNotes', 500)
+        && isValidOptionalString(data, 'countRef', 120)
+        && isValidOptionalString(data, 'clientTimestamp', 64)
+        && isValidOptionalNumber(data, 'unitPrice', 0)
+        && isValidOptionalNumber(data, 'normalizedUnitPrice', 0)
+        && isValidOptionalNumber(data, 'totalValue', 0)
+        && isValidOptionalNumber(data, 'normalizedTotalValue', 0)
+        && (!('currency' in data) || data.currency in ['USD', 'ZWG'])
+        && (!('baseCurrency' in data) || data.baseCurrency in ['USD', 'ZWG']);
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['deptId', 'deptName', 'deptHeadName', 'deptHeadEmail', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['deptId', 'deptName', 'deptHeadName', 'deptHeadEmail', 'monthlyBudgetUnits', 'updatedBy', 'updatedAt'])
+        && isValidString(data.deptId, 1, 64)
+        && isValidString(data.deptName, 1, 120)
+        && isValidString(data.deptHeadName, 1, 120)
+        && isValidString(data.deptHeadEmail, 0, 254)
+        && isValidOptionalNumber(data, 'monthlyBudgetUnits', 0)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidManager(data) {
+      return data.keys().hasAll(['managerId', 'managerName', 'email', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['managerId', 'managerName', 'email', 'updatedBy', 'updatedAt'])
+        && isValidString(data.managerId, 1, 64)
+        && isValidString(data.managerName, 1, 120)
+        && isValidString(data.email, 0, 254)
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidVoucherDoc(data) {
+      return data.keys().hasAll(['docType', 'documentNumber', 'timestamp', 'items', 'createdBy', 'createdAt'])
+        && data.keys().hasOnly([
+          'docType', 'voucherTitle', 'documentNumber', 'slipNumber', 'voucherNumber',
+          'timestamp', 'deliveryRef', 'countRef', 'reasonCode', 'reasonLabel', 'notes',
+          'SupplierName', 'supplier', 'deptID', 'deptName', 'deptHeadName', 'deptHeadEmail',
+          'issuerID', 'issuerName', 'issuerRole', 'items', 'pdfFileName', 'folderPath',
+          'fullSavedPath', 'createdBy', 'createdAt', 'updatedAt', 'clientId'
+        ])
+        && data.docType in ['ISSUE', 'DELIVERY', 'ADJUSTMENT']
+        && isValidString(data.documentNumber, 1, 120)
+        && isValidString(data.timestamp, 1, 64)
+        && data.items is list
+        && data.items.size() <= 500
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidAdjustmentRequest(data) {
+      return data.keys().hasAll(['id', 'requesterUid', 'requestTitle', 'status', 'items', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'createdAt', 'requesterId', 'requesterName', 'requesterRole', 'requesterUid',
+          'requestTitle', 'status', 'items', 'superiorAdminNotes', 'reviewedBy',
+          'reviewedAt', 'timedAccessWindow', 'updatedAt', 'updatedBy'
+        ])
+        && isValidString(data.id, 1, 64)
+        && isValidString(data.requesterUid, 1, 128)
+        && isValidString(data.requestTitle, 1, 200)
+        && data.status in ['PENDING', 'APPROVED_AND_EXECUTED', 'TIMED_ACCESS_GRANTED', 'REJECTED', 'EXPIRED']
+        && data.items is list
+        && data.items.size() <= 500
+        && isValidString(data.createdAt, 1, 64)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBackupRecord(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'type', 'fileName', 'checksum', 'createdBy', 'createdAt', 'payload'])
+        && data.keys().hasOnly([
+          'id', 'timestamp', 'type', 'fileName', 'fileSizeKb', 'folderPath',
+          'checksum', 'itemCount', 'movementCount', 'departmentCount',
+          'managerCount', 'adminCount', 'description', 'issuerId', 'issuerName',
+          'payload', 'createdBy', 'createdAt'
+        ])
+        && isValidString(data.id, 1, 128)
+        && isValidString(data.timestamp, 1, 64)
+        && data.type in ['TRANSACTION', 'HOURLY', 'DAILY', 'MANUAL', 'PRE_RESTORE']
+        && isValidString(data.fileName, 1, 200)
+        && isValidString(data.checksum, 1, 128)
+        && data.payload is map
+        && data.createdBy == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidProtocolSetting(data) {
+      return data.keys().hasAll(['updatedBy', 'updatedAt'])
+        && data.keys().hasOnly([
+          'scheduleFrequency', 'retentionDays', 'autoBackupOnTransaction',
+          'hourlyDifferential', 'dailyFullBackupTime', 'offsiteMirrorProtocol',
+          'rpoMinutes', 'rtoMinutes', 'backupDirectory', 'encryptionMode',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Users Collection (Strict PII & Privilege Escalation Protection)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isSuperiorAdmin());
+      allow list: if isSuperiorAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isSuperiorAdmin() ||
+          (isOwner(userId) && (
+            incoming().role in ['Staff', 'Operator'] ||
+            (incoming().role == 'Superior Admin' && isBootstrapCreate())
+          ))
+        );
+
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isSuperiorAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().active == existing().active
+            && incoming().issuerId == existing().issuerId
+            && incoming().email == existing().email
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // 2. Products Collection (Atomic Inventory SKUs)
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().sku == productId
+        && incoming().createdBy == request.auth.uid
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().sku == existing().sku
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isValidId(productId) && isSuperiorAdmin();
+    }
+
+    // 3. Stock Movements (Strictly Immutable Audit Log)
+    match /stock_movements/{movementId} {
+      allow get: if isSignedIn() && isValidId(movementId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidId(movementId)
+        && isValidStockMovement(incoming())
+        && incoming().id == movementId;
+
+      allow update, delete: if false;
+    }
+
+    // 4. Departments & Managers
+    match /departments/{deptId} {
+      allow get: if isSignedIn() && isValidId(deptId);
+      allow list: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(deptId) && isValidDepartment(incoming());
+      allow delete: if isValidId(deptId) && isSuperiorAdmin();
+    }
+
+    match /managers/{managerId} {
+      allow get: if isSignedIn() && isValidId(managerId);
+      allow list: if isSignedIn();
+      allow create, update: if isSignedIn() && isValidId(managerId) && isValidManager(incoming());
+      allow delete: if isValidId(managerId) && isSuperiorAdmin();
+    }
+
+    // 5. Immutable Operational Vouchers (SIV, GRN, Adjustment)
+    match /issued_documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ISSUE';
+      allow update, delete: if false;
+    }
+
+    match /received_documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'DELIVERY';
+      allow update, delete: if false;
+    }
+
+    match /adjustment_documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ADJUSTMENT';
+      allow update, delete: if false;
+    }
+
+    // 6. Stock Adjustment Requests & Timed Access
+    match /adjustment_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId);
+      allow list: if isSignedIn();
+
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidAdjustmentRequest(incoming())
+        && incoming().requesterUid == request.auth.uid
+        && incoming().status == 'PENDING';
+
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidAdjustmentRequest(incoming())
+        && incoming().requesterUid == existing().requesterUid
+        && incoming().createdAt == existing().createdAt
+        && (
+          isSuperiorAdmin() ||
+          (
+            existing().status == 'TIMED_ACCESS_GRANTED'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'status', 'updatedAt', 'updatedBy'])
+            && incoming().updatedBy == request.auth.uid
+          )
+        );
+
+      allow delete: if isValidId(requestId) && isSuperiorAdmin();
+    }
+
+    // 7. Backups (Superior Admin Only)
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId) && isSuperiorAdmin();
+      allow list: if isSuperiorAdmin();
+      allow create: if isValidId(backupId) && isSuperiorAdmin() && isValidBackupRecord(incoming());
+      allow update: if false;
+      allow delete: if isValidId(backupId) && isSuperiorAdmin();
+    }
+
+    // 8. System Settings & Bootstrap Lock
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSuperiorAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(settingId)
+        && (
+          (settingId == 'bootstrap'
+            && !exists(/databases/$(database)/documents/settings/bootstrap)
+            && incoming().keys().hasAll(['ownerUid', 'initializedAt'])
+            && incoming().keys().hasOnly(['ownerUid', 'initializedAt'])
+            && incoming().ownerUid == request.auth.uid
+            && incoming().initializedAt == request.time) ||
+          (settingId != 'bootstrap' && isSuperiorAdmin() && isValidProtocolSetting(incoming()))
+        );
+
+      allow update: if settingId != 'bootstrap'
+        && isValidId(settingId)
+        && isSuperiorAdmin()
+        && isValidProtocolSetting(incoming());
+
+      allow delete: if false;
+    }
+  }
+}

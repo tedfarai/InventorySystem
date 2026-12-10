@@ -135,7 +135,7 @@ export const CrossPlatformInstallModal: React.FC<CrossPlatformInstallModalProps>
       features: [
         'Full-screen touch interface with no Safari navigation bars',
         'Instant warehouse inventory checks on the go',
-        'Offline capability with local SQLite database storage',
+        'Offline capability with Cloud Firestore & IndexedDB cache',
       ],
     },
     {
@@ -318,7 +318,7 @@ export const CrossPlatformInstallModal: React.FC<CrossPlatformInstallModalProps>
         <div className="px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <ShieldCheck className="w-4 h-4 text-emerald-500" />
-            <span>Encrypted WebApp • 100% Zero-Loss SQLite &amp; Cloud Sync</span>
+            <span>Encrypted WebApp • 100% Zero-Loss Firestore &amp; Offline Sync</span>
           </div>
 
           <button

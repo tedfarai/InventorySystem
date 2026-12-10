@@ -25,7 +25,7 @@ export const OfflineStatusBadge: React.FC<OfflineStatusBadgeProps> = ({
       {/* Network Connectivity Status Pill */}
       {isOffline ? (
         <div
-          title="App running 100% Offline with local CacheStorage & IndexedDB / SQLite persistence"
+          title="App running 100% Offline with Cloud Firestore persistentLocalCache & IndexedDB persistence"
           className="network-status-pill network-status-pill--offline flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
         >
           <WifiOff className="w-3.5 h-3.5 animate-pulse text-amber-500" />
@@ -33,7 +33,7 @@ export const OfflineStatusBadge: React.FC<OfflineStatusBadgeProps> = ({
         </div>
       ) : (
         <div
-          title="Connected to network. All transactions sync to local IndexedDB & SQLite automatically."
+          title="Connected to network. All transactions sync to Cloud Firestore & offline IndexedDB cache automatically."
           className="network-status-pill network-status-pill--online flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border"
         >
           <Wifi className="w-3.5 h-3.5 text-emerald-500" />
@@ -58,7 +58,7 @@ export const OfflineStatusBadge: React.FC<OfflineStatusBadgeProps> = ({
       {/* Local Storage Indicator Pill */}
       {showStorageIndicator && (
         <div
-          title="Zero-data-loss local persistence enabled (IndexedDB & SQLite WebAssembly)"
+          title="Offline persistence enabled (Cloud Firestore persistentLocalCache + IndexedDB)"
           className="hidden md:flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
         >
           <HardDrive className="w-3 h-3 text-teal-500" />

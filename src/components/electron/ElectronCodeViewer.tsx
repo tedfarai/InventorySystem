@@ -40,7 +40,7 @@ const FILES: FileInfo[] = [
     key: 'package.json',
     filename: 'package.json',
     language: 'json',
-    description: 'Electron build configuration, electron-builder targets, and production sqlite3 / pdfkit dependencies.',
+    description: 'Electron build configuration, electron-builder targets, and production Firebase / pdfkit dependencies.',
     badge: 'Manifest & Build Targets',
     badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
     code: ELECTRON_PACKAGE_JSON,
@@ -49,7 +49,7 @@ const FILES: FileInfo[] = [
     key: 'main.js',
     filename: 'main.js',
     language: 'javascript',
-    description: 'Background Node.js process: SQLite setup (db.serialize, WAL mode), IPC handlers, SUMIFS/VLOOKUP replacements, and atomic transactions.',
+    description: 'Background Node.js process: Local JSON vault, Cloud Firestore sync bridge, IPC handlers, SUMIFS/VLOOKUP replacements, and atomic transactions.',
     badge: 'Core Engine & IPC Handlers',
     badgeColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30',
     code: ELECTRON_MAIN_JS,
@@ -135,21 +135,21 @@ export const ElectronCodeViewer: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Electron &amp; SQLite Desktop Suite
+                  Electron &amp; Cloud Firestore Desktop Suite
                 </h1>
                 <span className="bg-teal-50 dark:bg-teal-950/90 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono">
-                  100% Offline Standalone
+                  Offline Cache + Cloud Sync
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                Complete conversion of the 32-Bit Excel VBA Procurement Workbook into an offline Electron desktop application.
+                Complete conversion of the 32-Bit Excel VBA Procurement Workbook into an offline-capable Electron desktop application.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 pt-2">
             <span className="inline-flex items-center text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-mono">
-              <Database className="w-3.5 h-3.5 text-teal-500 mr-1.5" /> SQLite 3 (WAL Mode)
+              <Database className="w-3.5 h-3.5 text-teal-500 mr-1.5" /> Cloud Firestore + IndexedDB
             </span>
             <span className="inline-flex items-center text-xs bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 font-mono">
               <ShieldCheck className="w-3.5 h-3.5 text-purple-500 mr-1.5" /> contextIsolation: true

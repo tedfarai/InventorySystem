@@ -2,12 +2,10 @@ import 'dotenv/config';
 import express from 'express';
 import type { Request, Response } from 'express';
 import http from 'node:http';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
-import { InventoryBackend, verifyUser } from './server/inventoryBackend.ts';
-import type { AdminUser } from './src/types.ts';
-import { hasPermission, sanitizePermissionsInput } from './src/utils/userPermissions.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -200,13 +198,63 @@ function sanitizeCategoryPayload(raw: unknown): SanitizedCategoryPayload | null 
   };
 }
 
-async function startServer() {
-  if (process.env.NODE_ENV === 'production' && !process.env.INVENTORY_DB_PATH?.trim()) {
-    console.warn(
-      '[InventoryBackend] INVENTORY_DB_PATH is not configured. The database uses the application data directory; configure a persistent volume path to preserve accounts across redeployments.'
-    );
+async function resolveFirebaseApiKey(): Promise<string> {
+  const envKey = (process.env.VITE_FIREBASE_API_KEY || '').trim();
+  if (envKey) return envKey;
+
+  if (process.env.NODE_ENV !== 'production') {
+    try {
+      const localConfigPath = path.resolve(__dirname, 'firebase-applet-config.json');
+      if (fs.existsSync(localConfigPath)) {
+        const parsed = JSON.parse(fs.readFileSync(localConfigPath, 'utf8')) as { apiKey?: string };
+        if (typeof parsed.apiKey === 'string' && parsed.apiKey.trim()) {
+          return parsed.apiKey.trim();
+        }
+      }
+    } catch {
+      // Ignore missing or unreadable local config.
+    }
   }
-  const inventory = await InventoryBackend.open();
+  return '';
+}
+
+async function verifyFirebaseIdToken(req: Request): Promise<{ uid: string; email?: string } | null> {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader !== 'string' || !authHeader.toLowerCase().startsWith('bearer ')) {
+    return null;
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken || idToken.length > 8192) {
+    return null;
+  }
+
+  const apiKey = await resolveFirebaseApiKey();
+  if (!apiKey) {
+    return null;
+  }
+
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idToken }),
+      }
+    );
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      users?: Array<{ localId?: string; email?: string; disabled?: boolean }>;
+    };
+    const userRecord = Array.isArray(payload.users) ? payload.users[0] : undefined;
+    if (!userRecord?.localId || userRecord.disabled) return null;
+    return { uid: userRecord.localId, email: userRecord.email };
+  } catch {
+    return null;
+  }
+}
+
+async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '10mb' }));
@@ -216,58 +264,18 @@ async function startServer() {
     next();
   });
 
-  const readSessionToken = (req: Request): string | null => {
-    const authHeader = req.headers.authorization;
-    if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
-      const bearerToken = authHeader.slice(7).trim();
-      if (bearerToken) return bearerToken;
-    }
-    const cookieHeader = req.headers.cookie || '';
-    const pair = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith('inventory_session='));
-    if (!pair) return null;
-    try {
-      return decodeURIComponent(pair.slice('inventory_session='.length));
-    } catch {
+  const requireFirebaseUser = async (
+    req: Request,
+    res: Response
+  ): Promise<{ uid: string; email?: string } | null> => {
+    const verified = await verifyFirebaseIdToken(req);
+    if (!verified) {
+      res.status(401).json({ error: 'Firebase authentication required.' });
       return null;
     }
+    return verified;
   };
-  const readAllSessionTokens = (req: Request): string[] => {
-    const tokens = new Set<string>();
-    const authHeader = req.headers.authorization;
-    if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
-      const bearerToken = authHeader.slice(7).trim();
-      if (bearerToken) tokens.add(bearerToken);
-    }
-    const cookieHeader = req.headers.cookie || '';
-    const pair = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith('inventory_session='));
-    if (pair) {
-      try {
-        const cookieToken = decodeURIComponent(pair.slice('inventory_session='.length));
-        if (cookieToken) tokens.add(cookieToken);
-      } catch {
-        // Ignore malformed cookie token.
-      }
-    }
-    return Array.from(tokens);
-  };
-  const authenticatedUser = (req: Request): AdminUser | null => inventory.getSession(readSessionToken(req));
-  const requireUser = (req: Request, res: Response): AdminUser | null => {
-    const user = authenticatedUser(req);
-    if (!verifyUser(user)) {
-      res.status(401).json({ error: 'Authentication required.' });
-      return null;
-    }
-    return user;
-  };
-  const requireSuperiorAdmin = (req: Request, res: Response): AdminUser | null => {
-    const user = requireUser(req, res);
-    if (!user) return null;
-    if (user.IssuerID !== 'ADM001') {
-      res.status(403).json({ error: 'Only the superior administrator may perform this action.' });
-      return null;
-    }
-    return user;
-  };
+
   const normalizeHost = (rawHost: string, isHttps: boolean): string => {
     const lower = rawHost.trim().toLowerCase();
     if (isHttps && lower.endsWith(':443')) return lower.slice(0, -4);
@@ -311,256 +319,11 @@ async function startServer() {
     res.status(403).json({ error: 'Cross-origin request rejected.' });
     return false;
   };
-  const sessionCookie = (req: Request, token: string, maxAgeSeconds: number) => {
-    if (isHttpsRequest(req) || process.env.NODE_ENV === 'production') {
-      return `inventory_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=None; Secure; Partitioned; Max-Age=${maxAgeSeconds}`;
-    }
-    return `inventory_session=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}`;
-  };
-
-  app.get('/api/auth/users', (req: Request, res: Response) => {
-    if (inventory.needsInitialSetup()) {
-      res.json({ users: [], needsSetup: true });
-      return;
-    }
-    if (!requireSuperiorAdmin(req, res)) return;
-    res.json({
-      users: inventory.listUsers().filter((user) => user.Active),
-      needsSetup: false,
-    });
-  });
-
-  app.post('/api/auth/setup', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!inventory.needsInitialSetup()) {
-      res.status(409).json({ error: 'Administrator account already exists. Please sign in.' });
-      return;
-    }
-    const { issuerId, issuerName, role, password } = req.body || {};
-    if (typeof issuerName !== 'string' || typeof password !== 'string') {
-      res.status(400).json({ error: 'Administrator name and password are required.' });
-      return;
-    }
-    try {
-      const session = await inventory.setupInitialAdmin({
-        issuerId: typeof issuerId === 'string' ? issuerId : undefined,
-        issuerName,
-        role: typeof role === 'string' ? role : undefined,
-        password,
-      });
-      res.setHeader('Set-Cookie', sessionCookie(req, session.token, 12 * 60 * 60));
-      res.status(201).json({ user: session.user, token: session.token, expiresAt: session.expiresAt });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Initial setup failed.';
-      res.status(message.includes('already configured') ? 409 : 400).json({ error: message });
-    }
-  });
-
-  app.get('/api/auth/session', (req: Request, res: Response) => {
-    const user = authenticatedUser(req);
-    if (!user) {
-      res.status(401).json({ error: 'No active session.' });
-      return;
-    }
-    res.json({ user });
-  });
-
-  app.post('/api/auth/login', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    const issuerId = typeof req.body?.issuerId === 'string' ? req.body.issuerId : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    if (!issuerId || !password) {
-      res.status(400).json({ error: 'User ID and password are required.' });
-      return;
-    }
-    try {
-      const session = await inventory.login(issuerId, password, req.ip || 'unknown');
-      res.setHeader('Set-Cookie', sessionCookie(req, session.token, 12 * 60 * 60));
-      res.json({ user: session.user, token: session.token, expiresAt: session.expiresAt });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Sign-in failed.';
-      res.status(message.startsWith('Too many') ? 429 : 401).json({ error: message });
-    }
-  });
-
-  app.post('/api/auth/logout', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    for (const token of readAllSessionTokens(req)) {
-      await inventory.logout(token);
-    }
-    res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
-    res.status(204).end();
-  });
-
-  app.post('/api/auth/password', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    const user = requireUser(req, res);
-    if (!user) return;
-    if (typeof req.body?.currentPassword !== 'string' || typeof req.body?.newPassword !== 'string') {
-      res.status(400).json({ error: 'Current and new passwords are required.' });
-      return;
-    }
-    try {
-      await inventory.changePassword(user, req.body.currentPassword, req.body.newPassword);
-      res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
-      res.status(204).end();
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Password update failed.' });
-    }
-  });
-
-  app.post('/api/admin/users', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!requireSuperiorAdmin(req, res)) return;
-    const { issuerId, issuerName, role, password, permissions } = req.body || {};
-    if (![issuerId, issuerName, role, password].every((value) => typeof value === 'string' && value.trim())) {
-      res.status(400).json({ error: 'User ID, name, role, and initial password are required.' });
-      return;
-    }
-    const cleanId = issuerId.trim().toUpperCase();
-    const cleanRole = role.trim();
-    const user: AdminUser = {
-      IssuerID: cleanId,
-      IssuerName: issuerName.trim(),
-      Role: cleanRole,
-      Active: true,
-      Permissions: sanitizePermissionsInput(permissions, cleanRole, cleanId),
-    };
-    try {
-      await inventory.addUser(user, password);
-      const created = inventory.getUser(cleanId);
-      res.status(201).json({ user: created || user });
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Could not create user.' });
-    }
-  });
-
-  app.patch('/api/admin/users/:issuerId', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!requireSuperiorAdmin(req, res)) return;
-    const { issuerName, role, active, permissions } = req.body || {};
-    if (typeof issuerName !== 'string' || typeof role !== 'string' || typeof active !== 'boolean') {
-      res.status(400).json({ error: 'Name, role, and active status are required.' });
-      return;
-    }
-    const targetId = req.params.issuerId.trim().toUpperCase();
-    const cleanRole = role.trim();
-    try {
-      const user: AdminUser = {
-        IssuerID: targetId,
-        IssuerName: issuerName.trim(),
-        Role: cleanRole,
-        Active: active,
-        Permissions: sanitizePermissionsInput(permissions, cleanRole, targetId),
-      };
-      await inventory.updateUser(user);
-      const updated = inventory.getUser(targetId);
-      if (!updated) {
-        res.status(404).json({ error: 'User not found.' });
-        return;
-      }
-      res.json({ user: updated });
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Could not update user.' });
-    }
-  });
-
-  app.patch('/api/admin/users/:issuerId/permissions', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!requireSuperiorAdmin(req, res)) return;
-    const targetId = req.params.issuerId.trim().toUpperCase();
-    try {
-      const updated = await inventory.updateUserPermissions(targetId, req.body?.permissions);
-      res.json({ user: updated });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not update user permissions.';
-      res.status(message === 'User not found.' ? 404 : 400).json({ error: message });
-    }
-  });
-
-  app.delete('/api/admin/users/:issuerId', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!requireSuperiorAdmin(req, res)) return;
-    try {
-      await inventory.deleteUser(req.params.issuerId.toUpperCase());
-      res.status(204).end();
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Could not delete user.' });
-    }
-  });
-
-  app.post('/api/admin/users/:issuerId/password', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    if (!requireSuperiorAdmin(req, res)) return;
-    if (typeof req.body?.password !== 'string') {
-      res.status(400).json({ error: 'A new password is required.' });
-      return;
-    }
-    try {
-      await inventory.replacePassword(req.params.issuerId.toUpperCase(), req.body.password);
-      res.status(204).end();
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Could not reset password.' });
-    }
-  });
-
-  app.get('/api/state', (req: Request, res: Response) => {
-    const user = requireUser(req, res);
-    if (!user) return;
-    const result = inventory.getState();
-    if (user.IssuerID !== 'ADM001') {
-      result.state.admins = [];
-    }
-    if (!hasPermission(user, 'manageBackups')) {
-      result.state.backups = [];
-    }
-    res.json(result);
-  });
-
-  app.put('/api/state', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    const user = requireUser(req, res);
-    if (!user) return;
-    try {
-      let incomingState = req.body?.state;
-      if (incomingState && typeof incomingState === 'object' && !Array.isArray(incomingState)) {
-        const nextObj = { ...(incomingState as Record<string, unknown>) };
-        if (user.IssuerID !== 'ADM001') {
-          delete nextObj.admins;
-        }
-        if (!hasPermission(user, 'manageBackups')) {
-          delete nextObj.backups;
-        }
-        incomingState = nextObj;
-      }
-      const result = await inventory.commitState(user, req.body?.expectedRevision, incomingState);
-      if (user.IssuerID !== 'ADM001') {
-        result.state.admins = [];
-      }
-      if (!hasPermission(user, 'manageBackups')) {
-        result.state.backups = [];
-      }
-      res.json(result);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not commit inventory state.';
-      res.status(message.startsWith('Inventory changed') ? 409 : 403).json({ error: message });
-    }
-  });
-
-  app.post('/api/state/import', async (req: Request, res: Response) => {
-    if (!requireSameOrigin(req, res)) return;
-    const user = requireSuperiorAdmin(req, res);
-    if (!user) return;
-    try {
-      res.json(await inventory.importState(user, req.body?.state));
-    } catch (error) {
-      res.status(400).json({ error: error instanceof Error ? error.message : 'Import failed.' });
-    }
-  });
 
   app.get('/api/health', (_req: Request, res: Response) => {
     res.json({
       status: 'ok',
+      authProvider: 'firebase',
       geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
       model: GEMINI_MODEL,
     });
@@ -568,7 +331,7 @@ async function startServer() {
 
   app.post('/api/ai/category-reorder-forecast', async (req: Request, res: Response) => {
     if (!requireSameOrigin(req, res)) return;
-    if (!requireUser(req, res)) return;
+    if (!(await requireFirebaseUser(req, res))) return;
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({
@@ -717,7 +480,7 @@ async function startServer() {
 
   app.post('/api/ai-insights', async (req: Request, res: Response) => {
     if (!requireSameOrigin(req, res)) return;
-    if (!requireUser(req, res)) return;
+    if (!(await requireFirebaseUser(req, res))) return;
     const ai = createGeminiClient();
     if (!ai) {
       res.status(503).json({

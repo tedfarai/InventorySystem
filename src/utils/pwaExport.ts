@@ -127,7 +127,7 @@ export async function downloadJsonFile(content: string, fileName: string): Promi
 }
 
 /**
- * Downloads binary SQLite or PDF file
+ * Downloads binary archive or PDF file
  */
 export async function downloadBinaryFile(
   bytes: Uint8Array,

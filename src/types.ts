@@ -86,6 +86,8 @@ export type SystemPermissionKey =
 export type UserPermissions = Record<SystemPermissionKey, boolean>;
 
 export interface AdminUser {
+  Uid?: string;
+  Email?: string;
   IssuerID: string;
   IssuerName: string;
   Role: string;

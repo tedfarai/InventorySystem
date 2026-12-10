@@ -51,6 +51,7 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
   });
 
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [pendingDeleteItem, setPendingDeleteItem] = useState<StockItem | null>(null);
 
   // Sync edit form whenever selected item or stockItems list updates
   useEffect(() => {
@@ -68,6 +69,7 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
       setEditForm({ ...item });
     }
     setFeedback(null);
+    setPendingDeleteItem(null);
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -110,19 +112,19 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
       setFeedback({ type: 'error', message: 'Your user account does not have permission to delete stock items.' });
       return;
     }
-    if (
-      window.confirm(
-        `Are you sure you want to PERMANENTLY DELETE item '${itemToDelete.ItemID}' — "${itemToDelete.ItemName}" from Master_Stock?\n\nThis CRUD action cannot be undone.`
-      )
-    ) {
-      if (onDeleteStockItem) {
-        onDeleteStockItem(itemToDelete.ItemID);
-        setFeedback({
-          type: 'success',
-          message: `Item '${itemToDelete.ItemID}' (${itemToDelete.ItemName}) permanently removed from inventory.`,
-        });
-      }
+    setPendingDeleteItem(itemToDelete);
+  };
+
+  const confirmDeleteItem = () => {
+    if (!pendingDeleteItem) return;
+    if (onDeleteStockItem) {
+      onDeleteStockItem(pendingDeleteItem.ItemID);
+      setFeedback({
+        type: 'success',
+        message: `Item '${pendingDeleteItem.ItemID}' (${pendingDeleteItem.ItemName}) permanently removed from inventory.`,
+      });
     }
+    setPendingDeleteItem(null);
   };
 
   return (
@@ -148,6 +150,36 @@ export const EditStockItemTab: React.FC<EditStockItemTabProps> = ({
           </div>
         </div>
       </div>
+
+      {pendingDeleteItem && (
+        <div className="p-4 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs text-rose-900 dark:text-rose-200">
+            <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                Permanently delete &apos;{pendingDeleteItem.ItemID}&apos; — &quot;{pendingDeleteItem.ItemName}&quot;?
+              </p>
+              <p className="text-[11px] opacity-80">This action cannot be undone.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPendingDeleteItem(null)}
+              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmDeleteItem}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Confirm Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       {feedback && (
         <div

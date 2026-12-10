@@ -1,0 +1,212 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated Paramount Exports user profile and RBAC permission metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Superior Admin", "Manager", "Supervisor", "Staff", "Operator"] },
+        "issuerId": { "type": "string", "minLength": 2, "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "issuerId", "active", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory SKU record stored in Cloud Firestore products collection.",
+      "type": "object",
+      "properties": {
+        "sku": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Stationery", "Cleaning", "General"] },
+        "quantity": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "minStockLevel": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "currency": { "type": "string", "enum": ["USD", "ZWG"] },
+        "baseCurrency": { "type": "string", "enum": ["USD", "ZWG"] },
+        "normalizedUnitPrice": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "normalizedTotalValue": { "type": "number" },
+        "location": { "type": "string", "maxLength": 120 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "lastSupplier": { "type": "string", "maxLength": 160 },
+        "lastReceivedDate": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 500 },
+        "version": { "type": "integer" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sku", "name", "category", "quantity", "unit", "minStockLevel", "createdBy", "updatedBy", "updatedAt"]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock movement audit log entry (IN / OUT / ADJUSTMENT).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "itemName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "type": "string", "enum": ["IN", "OUT", "ADJUSTMENT"] },
+        "quantityChange": { "type": "number" },
+        "previousQty": { "type": "number" },
+        "newQty": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 300 },
+        "performedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "deptId": { "type": "string", "maxLength": 64 },
+        "deptName": { "type": "string", "maxLength": 120 },
+        "deptHead": { "type": "string", "maxLength": 120 },
+        "deptEmail": { "type": "string", "maxLength": 254 },
+        "issuerId": { "type": "string", "maxLength": 64 },
+        "issuerName": { "type": "string", "maxLength": 120 },
+        "supplierName": { "type": "string", "maxLength": 160 },
+        "issueSlipFileName": { "type": "string", "maxLength": 200 },
+        "documentRef": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Completed", "Pending", "Emailed", "Adjusted"] }
+      },
+      "required": ["productId", "type", "quantityChange", "previousQty", "newQty", "reason", "performedBy", "timestamp"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Company department with designated head and optional monthly budget allowance.",
+      "type": "object",
+      "properties": {
+        "deptId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "deptName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deptHeadName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "deptHeadEmail": { "type": "string", "maxLength": 254 },
+        "monthlyBudgetUnits": { "type": "number" },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deptId", "deptName", "deptHeadName", "deptHeadEmail", "updatedBy", "updatedAt"]
+    },
+    "Manager": {
+      "title": "Manager",
+      "description": "Department manager contact directory record.",
+      "type": "object",
+      "properties": {
+        "managerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "managerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["managerId", "managerName", "email", "updatedBy", "updatedAt"]
+    },
+    "VoucherDocument": {
+      "title": "VoucherDocument",
+      "description": "Immutable Goods Received Note (GRN), Stores Issue Voucher (SIV), or Adjustment Voucher metadata.",
+      "type": "object",
+      "properties": {
+        "docType": { "type": "string", "enum": ["ISSUE", "DELIVERY", "ADJUSTMENT"] },
+        "documentNumber": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "issuerID": { "type": "string", "maxLength": 64 },
+        "issuerName": { "type": "string", "maxLength": 120 },
+        "items": { "type": "array" },
+        "pdfFileName": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docType", "documentNumber", "timestamp", "items", "createdBy", "createdAt"]
+    },
+    "AdjustmentRequest": {
+      "title": "AdjustmentRequest",
+      "description": "Stock adjustment authorization request and timed access window.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "requesterId": { "type": "string", "maxLength": 64 },
+        "requesterName": { "type": "string", "maxLength": 120 },
+        "requesterRole": { "type": "string", "maxLength": 80 },
+        "requestTitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED_AND_EXECUTED", "TIMED_ACCESS_GRANTED", "REJECTED", "EXPIRED"] },
+        "items": { "type": "array" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "requesterUid", "requestTitle", "status", "items", "createdAt", "updatedAt"]
+    },
+    "BackupRecord": {
+      "title": "BackupRecord",
+      "description": "Superior Admin database snapshot metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["TRANSACTION", "HOURLY", "DAILY", "MANUAL", "PRE_RESTORE"] },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "checksum": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timestamp", "type", "fileName", "createdBy", "createdAt"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "System-wide configuration and initial Superior Admin bootstrap lock.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles keyed by Firebase Auth UID."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Master inventory SKU records updated atomically via Firestore transactions."
+    },
+    "/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Append-only immutable audit ledger for IN, OUT, and ADJUSTMENT transactions."
+    },
+    "/departments/{deptId}": {
+      "schema": { "$ref": "#/entities/Department" },
+      "description": "Department directory and monthly allocation limits."
+    },
+    "/managers/{managerId}": {
+      "schema": { "$ref": "#/entities/Manager" },
+      "description": "Department heads and authorized signatory managers."
+    },
+    "/issued_documents/{docId}": {
+      "schema": { "$ref": "#/entities/VoucherDocument" },
+      "description": "Immutable SIV issue voucher records."
+    },
+    "/received_documents/{docId}": {
+      "schema": { "$ref": "#/entities/VoucherDocument" },
+      "description": "Immutable GRN delivery voucher records."
+    },
+    "/adjustment_documents/{docId}": {
+      "schema": { "$ref": "#/entities/VoucherDocument" },
+      "description": "Immutable physical count adjustment voucher records."
+    },
+    "/adjustment_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/AdjustmentRequest" },
+      "description": "Stock reconciliation approval queue and timed access authorizations."
+    },
+    "/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/BackupRecord" },
+      "description": "Superior Admin database backup snapshots."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/SystemSetting" },
+      "description": "Organization configuration and bootstrap ownership lock."
+    }
+  }
+}

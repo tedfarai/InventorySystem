@@ -93,6 +93,9 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
 
   // Feedback Banner
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [pendingDeleteTarget, setPendingDeleteTarget] = useState<
+    { kind: 'dept'; item: Department } | { kind: 'manager'; item: Manager } | null
+  >(null);
 
   const showFeedback = (type: 'success' | 'error', message: string) => {
     setFeedback({ type, message });
@@ -111,6 +114,7 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
     setIsAddingManager(false);
     setEditingDeptId(null);
     setEditingManagerId(null);
+    setPendingDeleteTarget(null);
     setActiveDirectoryTab('departments');
   };
 
@@ -142,6 +146,7 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
     setEditDeptForm({ ...dept });
     setIsAddingDept(false);
     setIsAddingManager(false);
+    setPendingDeleteTarget(null);
   };
 
   const handleUpdateDeptSubmit = (e: React.FormEvent) => {
@@ -163,10 +168,7 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
   };
 
   const handleDeleteDept = (dept: Department) => {
-    if (window.confirm(`Are you sure you want to delete department ${dept.DeptID} — "${dept.DeptName}"?`)) {
-      onDeleteDepartment(dept.DeptID);
-      showFeedback('success', `Department ${dept.DeptID} deleted successfully.`);
-    }
+    setPendingDeleteTarget({ kind: 'dept', item: dept });
   };
 
   // Manager Handlers
@@ -180,6 +182,7 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
     setIsAddingDept(false);
     setEditingDeptId(null);
     setEditingManagerId(null);
+    setPendingDeleteTarget(null);
     setActiveDirectoryTab('managers');
   };
 
@@ -211,6 +214,7 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
     setEditManagerForm({ ...mgr });
     setIsAddingDept(false);
     setIsAddingManager(false);
+    setPendingDeleteTarget(null);
   };
 
   const handleUpdateManagerSubmit = (e: React.FormEvent) => {
@@ -232,12 +236,19 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
   };
 
   const handleDeleteManager = (mgr: Manager) => {
-    if (window.confirm(`Are you sure you want to delete Manager ${mgr.ManagerID} — "${mgr.ManagerName}"?`)) {
-      if (onDeleteManager) {
-        onDeleteManager(mgr.ManagerID);
-        showFeedback('success', `Manager ${mgr.ManagerID} deleted successfully.`);
-      }
+    setPendingDeleteTarget({ kind: 'manager', item: mgr });
+  };
+
+  const confirmPendingDelete = () => {
+    if (!pendingDeleteTarget) return;
+    if (pendingDeleteTarget.kind === 'dept') {
+      onDeleteDepartment(pendingDeleteTarget.item.DeptID);
+      showFeedback('success', `Department ${pendingDeleteTarget.item.DeptID} deleted successfully.`);
+    } else if (onDeleteManager) {
+      onDeleteManager(pendingDeleteTarget.item.ManagerID);
+      showFeedback('success', `Manager ${pendingDeleteTarget.item.ManagerID} deleted successfully.`);
     }
+    setPendingDeleteTarget(null);
   };
 
   const filteredDepartments = departments.filter((d) => {
@@ -321,6 +332,38 @@ export const EditDepartmentsTab: React.FC<EditDepartmentsTabProps> = ({
           <span>Managers Directory ({managers.length})</span>
         </button>
       </div>
+
+      {pendingDeleteTarget && (
+        <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2 text-xs text-rose-900 dark:text-rose-200">
+            <ShieldAlert className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold">
+                {pendingDeleteTarget.kind === 'dept'
+                  ? `Delete department ${pendingDeleteTarget.item.DeptID} — "${pendingDeleteTarget.item.DeptName}"?`
+                  : `Delete Manager ${pendingDeleteTarget.item.ManagerID} — "${pendingDeleteTarget.item.ManagerName}"?`}
+              </p>
+              <p className="text-[11px] opacity-80">This directory record will be removed.</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setPendingDeleteTarget(null)}
+              className="px-3 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={confirmPendingDelete}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+            >
+              Confirm Delete
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Feedback Alert */}
       {feedback && (

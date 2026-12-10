@@ -85,7 +85,7 @@ import { UsageTrendIndicator } from '../common/UsageTrendIndicator';
 import type { VoucherPdfFile } from '../../utils/voucherPdfGenerator';
 import { analyzeReorderInventory } from '../../utils/reorderInventoryAnalysis';
 import type { ReorderItemAnalysis } from '../../utils/reorderInventoryAnalysis';
-import { authApi } from '../../api/inventoryApi';
+import { signInFirebaseUser } from '../../services/firestoreInventory';
 import {
   countAllowedPermissions,
   hasPermission,
@@ -784,7 +784,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
   };
 
   const handleLoginSuccess = async (user: AdminUser, password: string) => {
-    const authenticatedUser = await authApi.login(user.IssuerID, password);
+    const authenticatedUser = await signInFirebaseUser(user.Email || user.IssuerID, password);
     setCurrentUser(authenticatedUser);
     setActiveSheet('Master_Stock');
     setActiveModal('navigation');
@@ -1367,12 +1367,8 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       showToast('Access Restricted', 'error', 'Your user account does not have permission to delete stock items.');
       return;
     }
-    if (window.confirm(`Permanently delete stock item ${item.ItemID} ("${item.ItemName}") from Master_Stock?\n\nThis will remove the item record from the active inventory database.`)) {
-      if (onDeleteStockItem) {
-        onDeleteStockItem(item.ItemID);
-        showToast('Stock Item Deleted', 'info', `Item ${item.ItemID} was permanently removed`);
-      }
-    }
+    setSelectedStockItemIds([item.ItemID]);
+    setShowBulkDeleteModal(true);
   };
 
   const handleConfirmBulkDelete = () => {
@@ -1439,7 +1435,7 @@ export const ExcelSimulator: React.FC<ExcelSimulatorProps> = ({
       {/* 1. DIRECT MASTER STOCK WORKSPACE VIEW (TAKES UP 96% OF HEIGHT FROM TOP TO BOTTOM, NO DEAD BOTTOM BAR) */}
       {activeSheet === 'Master_Stock' ? (
         isLoading ? (
-          <MasterStockSheetSkeleton rows={12} message="Loading inventory records from SQLite..." />
+          <MasterStockSheetSkeleton rows={12} message="Loading inventory records from Cloud Firestore..." />
         ) : (
         <div className="w-full flex flex-col font-sans space-y-2 pb-0 min-h-0">
           {/* Search & Multi-Facet Filter Container (Sticky below shrunk 40% top header) */}

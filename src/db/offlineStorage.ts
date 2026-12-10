@@ -3,7 +3,7 @@
  * PARAMOUNT PROCUREMENT SYSTEM — PWA OFFLINE INDEXEDDB PERSISTENCE ADAPTER
  * High-performance browser-native persistence replacing external server dependencies.
  * Supports zero-data-loss transactions, mutation queue with Background Sync,
- * LWW conflict resolution, and JSON / SQLite binary backups.
+ * LWW conflict resolution, and Cloud Firestore JSON snapshot backups.
  * ===============================================================================
  */
 
@@ -230,7 +230,7 @@ async function seedInitialDataset(db: IDBPDatabase<ProcureSimDB>): Promise<void>
 /**
  * Saves complete synchronized application state into IndexedDB atomically
  */
-export async function syncAllToIndexedDB(payload: FullProcurementPayload): Promise<void> {
+export async function syncAllToIndexedDB(payload: Partial<FullProcurementPayload>): Promise<void> {
   try {
     const db = await getOfflineDB();
     const storeNames = [

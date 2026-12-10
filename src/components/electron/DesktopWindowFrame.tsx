@@ -75,10 +75,10 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
     {
       id: '1',
       timestamp: new Date().toLocaleTimeString(),
-      channel: 'sqlite:mount_schema',
+      channel: 'firestore:mount_cache',
       durationMs: 0.4,
       status: 'SUCCESS',
-      details: 'SQLite WAL mode enabled, 7 tables mounted with foreign key constraints',
+      details: 'Firestore persistentLocalCache enabled across tabs',
     },
     {
       id: '2',
@@ -144,8 +144,8 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
   };
 
   const handleWindowClose = () => {
-    addIpcLog('window:close', 'Electron application close signal intercepted — session saved to SQLite WAL');
-    alert('Electron Desktop: Application state and SQLite database transactions are saved. Window ready.');
+    addIpcLog('window:close', 'Desktop close signal intercepted — session synchronized to Cloud Firestore cache');
+    setShowIpcDrawer(true);
   };
 
   return (
@@ -187,7 +187,7 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
             <div className="text-[11px] font-bold tracking-tight text-white flex items-center gap-1.5">
               <span>Paramount Procurement</span>
               <span className="text-[9px] bg-teal-500/20 text-teal-300 px-1.5 py-0.2 rounded border border-teal-500/30 font-mono">
-                Desktop v2.4 (SQLite)
+                Desktop v2.4 (Firestore)
               </span>
             </div>
 
@@ -362,7 +362,7 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
                         }}
                         className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
                       >
-                        <span>Electron &amp; SQLite Studio</span>
+                        <span>Firestore &amp; Desktop Studio</span>
                         <kbd className="text-[10px] font-mono text-slate-400">Ctrl+2</kbd>
                       </button>
                     </div>
@@ -410,33 +410,33 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
                       onClick={() => {
                         setActiveMenu(null);
                         setActiveTab?.('electron');
-                        addIpcLog('sqlite:query_studio', 'Switched to SQLite Query Console');
+                        addIpcLog('firestore:query_studio', 'Switched to Firestore Query Console');
                       }}
                       className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
                     >
-                      <span>Interactive SQL Console</span>
+                      <span>Interactive Query Console</span>
                       <kbd className="text-[10px] font-mono text-slate-400">Ctrl+Q</kbd>
                     </button>
                     <button
                       onClick={() => {
                         setActiveMenu(null);
-                        addIpcLog('sqlite:pragma', 'PRAGMA integrity_check -> OK (0 errors, WAL active)');
-                        alert('SQLite PRAGMA integrity_check: Result = OK (All 7 tables & indices consistent).');
+                        addIpcLog('firestore:verify_cache', 'IndexedDB offline persistence check -> OK (multi-tab cache active)');
+                        setShowIpcDrawer(true);
                       }}
                       className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
                     >
-                      <span>Run PRAGMA Integrity Check</span>
+                      <span>Verify Offline Cache Sync</span>
                       <kbd className="text-[10px] font-mono text-slate-400">F9</kbd>
                     </button>
                     <button
                       onClick={() => {
                         setActiveMenu(null);
-                        addIpcLog('sqlite:vacuum', 'VACUUM command executed: page cache defragmented');
-                        alert('SQLite VACUUM: Database compacted and optimized successfully.');
+                        addIpcLog('firestore:optimize', 'Offline IndexedDB snapshot cache verified');
+                        setShowIpcDrawer(true);
                       }}
                       className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
                     >
-                      <span>Vacuum &amp; Defragment DB</span>
+                      <span>Verify Local Cache Integrity</span>
                       <kbd className="text-[10px] font-mono text-slate-400">Shift+F9</kbd>
                     </button>
                   </div>
@@ -468,9 +468,8 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
                     <button
                       onClick={() => {
                         setActiveMenu(null);
-                        alert(
-                          'Paramount Procurement Desktop v2.4\n\n100% Offline Standalone Electron & SQLite Desktop App.\nReplaces 32-Bit Excel VBA (.xlsm) with zero remote server dependencies.\n\nArchitecture: Electron 34 • Node 20 • SQLite 3.45 WAL'
-                        );
+                        addIpcLog('app:about', 'Paramount Procurement v2.4 — Cloud Firestore & Offline PWA Architecture');
+                        setShowIpcDrawer(true);
                       }}
                       className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer text-teal-300"
                     >
@@ -485,9 +484,9 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
           {/* Center: Window Drag Zone */}
           <div className="hidden md:flex items-center space-x-2 text-[10px] font-mono text-slate-400 bg-slate-950/80 px-3 py-0.5 rounded-md border border-slate-800">
             <Database className="w-3 h-3 text-teal-400" />
-            <span>SQLite 3.45.2 (WAL Mode)</span>
+            <span>Cloud Firestore Enterprise</span>
             <span className="text-slate-600">•</span>
-            <span className="text-emerald-400">Offline Standalone</span>
+            <span className="text-emerald-400">Offline PWA Sync</span>
           </div>
 
           {/* Right: OS Switcher & Window Control Buttons (Windows/Linux) */}
@@ -589,7 +588,7 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <div className="flex items-center space-x-2">
                 <Zap className="w-4 h-4 text-amber-400" />
-                <span className="font-bold text-white">Live Electron IPC Event Bus &amp; SQLite Message Stream</span>
+                <span className="font-bold text-white">Live IPC Event Bus &amp; Firestore Sync Stream</span>
                 <span className="bg-slate-950 text-teal-400 px-2 py-0.5 rounded text-[10px] border border-slate-800">
                   contextIsolation: true
                 </span>

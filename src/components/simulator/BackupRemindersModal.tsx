@@ -108,7 +108,7 @@ export const BackupRemindersModal: React.FC<BackupRemindersModalProps> = ({
         type: 'success',
         text: snap
           ? `Backup snapshot ${snap.id} created successfully (${snap.timestamp}).`
-          : 'Manual SQLite backup snapshot saved successfully.',
+          : 'Manual Cloud Firestore backup snapshot saved successfully.',
       });
     } catch (err: any) {
       setLocalFeedback({
@@ -147,7 +147,7 @@ export const BackupRemindersModal: React.FC<BackupRemindersModalProps> = ({
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-white truncate">Backup Reminders Settings</h2>
             <p className="text-[11px] text-slate-400 truncate">
-              Configure overdue snapshot alerts and run immediate manual SQLite backups
+              Configure overdue snapshot alerts and run immediate manual Cloud Firestore backups
             </p>
           </div>
         </div>
@@ -350,7 +350,7 @@ export const BackupRemindersModal: React.FC<BackupRemindersModalProps> = ({
                 <span>Trigger Immediate Manual Backup</span>
               </h3>
               <p className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">
-                Creates a full SQLite point-in-time snapshot right now and resets the reminder countdown.
+                Creates a full Cloud Firestore point-in-time snapshot right now and resets the reminder countdown.
               </p>
             </div>
           </div>

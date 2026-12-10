@@ -64,7 +64,7 @@ export function saveBackupReminderSettings(settings: BackupReminderSettings): vo
 }
 
 /**
- * Safely parses SQLite / ISO backup timestamps such as "2026-08-19 16:30:00" (UTC)
+ * Safely parses Cloud Firestore / ISO backup timestamps such as "2026-08-19 16:30:00" (UTC)
  * or standard ISO-8601 strings into epoch milliseconds.
  */
 export function parseBackupTimestampMs(timestamp: string | undefined | null): number | null {

@@ -1,11 +1,22 @@
-# Inventory server setup
+# Inventory Firebase & Server Setup
 
-On a new database, open the app and complete the one-time Superior Admin setup screen. The account and password are stored in the server SQLite database; restarting the server with the same database does not ask you to set it up again. Keep the password private and never put it in a client-side variable.
+## Authentication & Initial Superior Admin
+1. Authentication is handled by **Firebase Authentication (Email/Password)** and **Cloud Firestore** (Database ID configured via `VITE_FIREBASE_DATABASE_ID`).
+2. When no users exist (`settings/bootstrap`), the first account registered via the Login Portal's **Register Account** flow is automatically provisioned as the **Superior Administrator (`ADM001`)**.
+3. Subsequent users created by the Superior Admin or registered receive scoped permissions stored in `users/{uid}` and enforced by `firestore.rules`.
 
-For unattended provisioning, `INITIAL_ADMIN_PASSWORD` can create the first account when the database is empty. Provide it through the platform's secret manager, not a checked-in file. It is only used for an empty database; changing it later does not reset an existing password. Remove the initialization secret after the account is created.
+## Environment Variables & Secret Hygiene
+Configure all public client `VITE_FIREBASE_*` variables in `.env` locally (never commit `.env` or `firebase-applet-config.json`):
+- `VITE_FIREBASE_API_KEY`
+- `VITE_FIREBASE_AUTH_DOMAIN`
+- `VITE_FIREBASE_PROJECT_ID` (`pexstationeryinvetory`)
+- `VITE_FIREBASE_STORAGE_BUCKET`
+- `VITE_FIREBASE_MESSAGING_SENDER_ID`
+- `VITE_FIREBASE_APP_ID`
+- `VITE_FIREBASE_DATABASE_ID`
 
-Optional values are `INITIAL_ADMIN_ID` (defaults to `ADM001`), `INITIAL_ADMIN_NAME` (defaults to `Rachel Pickard`), and `INITIAL_ADMIN_ROLE` (defaults to `Procurement Manager`).
+Server-only secrets (kept out of `VITE_*`):
+- `GEMINI_API_KEY`: Used exclusively inside `server.ts` on authenticated `POST /api/ai-insights` and `POST /api/ai/category-reorder-forecast` routes protected by Firebase ID token verification (`Authorization: Bearer <idToken>`).
 
-The default SQLite database is stored at `data/inventory.sqlite` relative to the application, independent of the directory used to launch the server. Set `INVENTORY_DB_PATH` to a **durable writable path** on a persistent volume in hosted deployments: container filesystems may be discarded on restart or redeployment, which loses the database and makes first-time setup appear again. Back up the database using the hosting platform's persistent storage/backup facilities. Production startup warns when `INVENTORY_DB_PATH` is unset. The app does not ship with default user passwords or migrate local browser accounts into server accounts.
-
-After signing in as the superior administrator, use the inventory import workflow to seed existing inventory. Server-side session cookies are HTTP-only and secure in production; serve the app over HTTPS and do not expose the database file or initialization environment variables to the client.
+## Automated Firebase Deployment (GitHub Actions)
+Pushes to `main` trigger `.github/workflows/firebase-hosting.yml`, which builds `dist/` with the repository secrets and deploys both **Firebase Hosting** (`channelId: live`) and **`firestore.rules`**.

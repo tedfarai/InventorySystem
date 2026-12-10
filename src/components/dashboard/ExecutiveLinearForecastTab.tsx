@@ -28,12 +28,12 @@ import {
 } from 'lucide-react';
 import { StockItem, MovementLogEntry } from '../../types';
 import { useTheme } from '../../hooks/useTheme';
-import { sqliteBridge } from '../../utils/sqliteBridge';
 import {
   ItemLinearForecastReport,
   ForecastWindowAnchor,
   ForecastSeriesPoint,
   addDaysToIsoDate,
+  buildItemLinearRegressionForecast,
   calculateFutureDaysFromDate,
   formatLocalDateIso,
   formatReadableIsoDate,
@@ -153,7 +153,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
   const [historyDaysInput, setHistoryDaysInput] = useState<string>('30');
   const [windowAnchor, setWindowAnchor] = useState<ForecastWindowAnchor>('today');
 
-  // Threshold mode: 'item' uses SQLite ReorderLevel, 'custom' uses user input, 'none' evaluates against 0 only
+  // Threshold mode: 'item' uses Firestore ReorderLevel, 'custom' uses user input, 'none' evaluates against 0 only
   const [thresholdMode, setThresholdMode] = useState<'item' | 'custom' | 'none'>('item');
   const [customThresholdInput, setCustomThresholdInput] = useState<string>('20');
 
@@ -220,9 +220,9 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
     return { valid: true, resolved: num, error: null };
   }, [thresholdMode, customThresholdInput]);
 
-  // Query SQLite & calculate regression forecast when parameters or DB state change
+  // Calculate regression forecast synchronously from Firestore/cached stock & movement records
   useEffect(() => {
-    if (!selectedItemId || !stockItems.length) {
+    if (!selectedStockItem || !stockItems.length) {
       setReport(null);
       setIsLoading(false);
       return;
@@ -232,44 +232,34 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
       return;
     }
 
-    let cancelled = false;
     setIsLoading(true);
     setLoadError(null);
 
-    sqliteBridge
-      .loadAndForecastItem({
-        itemId: selectedItemId,
+    try {
+      const result = buildItemLinearRegressionForecast({
+        item: selectedStockItem,
+        itemMovementLogs: movementLogs.filter((l) => l && l.ItemID === selectedStockItem.ItemID),
         historyDays: historyDaysValidation.value,
         targetDates,
         currentDateIso: todayIso,
         windowAnchor,
         customMinThreshold: thresholdValidation.resolved,
-      })
-      .then((result) => {
-        if (!cancelled) {
-          setReport(result);
-          setIsLoading(false);
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          console.error('SQLite Forecast Load Error:', err);
-          setLoadError(
-            err instanceof Error
-              ? err.message
-              : 'Failed to load stock and movement records from SQLite.'
-          );
-          setIsLoading(false);
-        }
       });
-
-    return () => {
-      cancelled = true;
-    };
+      setReport(result);
+    } catch (err) {
+      console.error('Firestore Forecast Load Error:', err);
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to calculate stock forecast from Firestore records.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
   }, [
-    selectedItemId,
-    stockItems,
-    movementLogs.length,
+    selectedStockItem,
+    stockItems.length,
+    movementLogs,
     historyDaysValidation.valid,
     historyDaysValidation.value,
     thresholdValidation.valid,
@@ -334,7 +324,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
           No Master Stock Items Available
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-          Add stationery or cleaning items to the SQLite master inventory before running a stock forecast.
+          Add stationery or cleaning items to the Cloud Firestore master inventory before running a stock forecast.
         </p>
       </div>
     );
@@ -349,17 +339,17 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
             <div className="flex items-center gap-2">
               <TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400" />
               <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Stock Level Forecast (SQLite Linear Regression)
+                Stock Level Forecast (Firestore Linear Regression)
               </h2>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Estimates daily net stock trend from historical SQLite movement logs and projects available units and replenishment needs for selected future dates.
+              Estimates daily net stock trend from historical Firestore movement logs and projects available units and replenishment needs for selected future dates.
             </p>
           </div>
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 shrink-0">
             <Database className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Read-only SQLite source</span>
+            <span>Read-only Firestore source</span>
             <span>·</span>
             <span className="font-mono tabular-nums">{formatReadableIsoDate(todayIso)}</span>
           </div>
@@ -700,7 +690,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white transition cursor-pointer shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Retry SQLite Query</span>
+            <span>Retry Forecast Query</span>
           </button>
         </div>
       )}
@@ -722,7 +712,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
             </div>
           </div>
 
-          {/* Recovery Actions when older SQLite logs exist */}
+          {/* Recovery Actions when older Firestore logs exist */}
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {report.assumptions.totalLogsAllTime > 0 &&
               report.assumptions.latestLogDateIso &&
@@ -766,7 +756,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
               </div>
             </div>
             <div>
-              <div className="text-slate-500 dark:text-slate-400">All-Time SQLite Logs</div>
+              <div className="text-slate-500 dark:text-slate-400">All-Time Firestore Logs</div>
               <div className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
                 {report.assumptions.totalLogsAllTime}
               </div>
@@ -869,7 +859,7 @@ export const ExecutiveLinearForecastTab: React.FC<ExecutiveLinearForecastTabProp
                 {report.assumptions.thresholdSource === 'USER_DEFINED'
                   ? 'User-defined override'
                   : report.assumptions.thresholdSource === 'ITEM_REORDER_LEVEL'
-                  ? 'Item SQLite reorder level'
+                  ? 'Item Firestore reorder level'
                   : 'Shortfall checked against 0'}
               </div>
             </div>

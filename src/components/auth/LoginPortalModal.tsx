@@ -16,6 +16,12 @@ export interface LoginPortalModalProps {
     role: string;
     password: string;
   }) => Promise<void>;
+  onRegisterAccount?: (params: {
+    email: string;
+    displayName: string;
+    password: string;
+    roleTitle?: string;
+  }) => Promise<void>;
   isOffline?: boolean;
   onOpenInstallModal?: () => void;
   isInstallable?: boolean;
@@ -28,6 +34,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
   needsInitialSetup = false,
   onSuccess,
   onSetupInitialAdmin,
+  onRegisterAccount,
   isOffline = false,
   onOpenInstallModal,
   isInstallable = false,
@@ -66,6 +73,7 @@ export const LoginPortalModal: React.FC<LoginPortalModalProps> = ({
           needsInitialSetup={needsInitialSetup}
           onSuccess={onSuccess}
           onSetupInitialAdmin={onSetupInitialAdmin}
+          onRegisterAccount={onRegisterAccount}
           isOffline={isOffline}
           onOpenInstallModal={onOpenInstallModal}
           isInstallable={isInstallable}

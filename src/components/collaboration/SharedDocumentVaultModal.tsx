@@ -152,7 +152,7 @@ export const SharedDocumentVaultModal: React.FC<SharedDocumentVaultModalProps> =
         timestamp: d.timestamp || '',
         creator: d.issuerName || d.issuerId || 'Automated Engine',
         itemCount: d.itemCount ?? safeStockItems.length,
-        fileName: d.fileName || `${d.id}.sqlite.bak`,
+        fileName: d.fileName || `${d.id}.firestore.json`,
         raw: d,
         badgeColor: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30',
       });

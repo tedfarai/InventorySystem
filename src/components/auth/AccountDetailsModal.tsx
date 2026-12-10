@@ -225,7 +225,7 @@ export const AccountDetailsModal: React.FC<AccountDetailsModalProps> = ({
                   Database Storage
                 </div>
                 <div className="font-semibold text-slate-800 dark:text-slate-200 mt-0.5">
-                  Offline IndexedDB &amp; SQLite 3
+                  Cloud Firestore &amp; Offline IndexedDB Cache
                 </div>
               </div>
             </div>

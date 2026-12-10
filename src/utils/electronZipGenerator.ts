@@ -4,7 +4,7 @@ import {
   ELECTRON_MAIN_JS,
   ELECTRON_PRELOAD_JS,
   ELECTRON_INDEX_HTML,
-  ELECTRON_README_MD
+  ELECTRON_README_MD,
 } from '../data/electronCodeFiles';
 
 export async function generateElectronProjectZip(): Promise<Blob> {
@@ -21,28 +21,26 @@ export async function generateElectronProjectZip(): Promise<Blob> {
   const scriptsFolder = zip.folder('scripts');
   if (scriptsFolder) {
     scriptsFolder.file(
-      'init-db.js',
+      'init-store.js',
       `const fs = require('fs');
 const path = require('path');
-const sqlite3 = require('sqlite3').verbose();
 
-const dbPath = path.join(__dirname, '..', 'data_store', 'procurement.sqlite');
-const dir = path.dirname(dbPath);
+const storePath = path.join(__dirname, '..', 'data_store', 'procurement-store.json');
+const dir = path.dirname(storePath);
 if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 
-const db = new sqlite3.Database(dbPath, (err) => {
-  if (err) {
-    console.error('Error connecting to SQLite:', err);
-    process.exit(1);
-  }
-  console.log('Database initialized successfully at:', dbPath);
-  db.close();
-});
+if (!fs.existsSync(storePath)) {
+  fs.writeFileSync(
+    storePath,
+    JSON.stringify({ products: [], stock_movements: [], departments: [], createdAt: new Date().toISOString() }, null, 2)
+  );
+}
+console.log('Local JSON vault initialized at:', storePath);
 `
     );
   }
 
-  // Assets directory placeholder / gitkeep
+  // Assets directory placeholder
   const assetsFolder = zip.folder('assets');
   if (assetsFolder) {
     assetsFolder.file('README.txt', 'Place custom application icons (icon.ico, icon.png, icon.icns) in this directory.');

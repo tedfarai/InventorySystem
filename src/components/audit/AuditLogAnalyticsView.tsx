@@ -799,7 +799,7 @@ export const AuditLogAnalyticsView: React.FC<AuditLogAnalyticsViewProps> = ({
   };
 
   if (isLoading) {
-    return <AuditLogSkeleton rows={10} message="Loading transaction audit trail from SQLite..." />;
+    return <AuditLogSkeleton rows={10} message="Loading transaction audit trail from Cloud Firestore..." />;
   }
 
   return (

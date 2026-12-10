@@ -325,8 +325,8 @@ export function diagnoseSyncFailure(params: {
         reasonSummary:
           rawDetail || `The inventory backend returned a server error${errorStatus ? ` (${errorStatus})` : ''} while saving.`,
         advice:
-          'Wait a few seconds and click Retry to re-process this transaction. If it continues failing, refresh SQLite data or verify server health from Superior Administration.',
-        relatedProcess: 'SQLite Persistence Engine',
+          'Wait a few seconds and click Retry to re-process this transaction. If it continues failing, refresh Firestore data or verify network connectivity.',
+        relatedProcess: 'Cloud Firestore Persistence Engine',
         suggestedAction: 'RETRY',
         suggestedActionLabel: 'Retry Now',
       };
@@ -339,7 +339,7 @@ export function diagnoseSyncFailure(params: {
         reasonSummary:
           rawDetail || 'This queued transaction could not be synchronized on the last attempt.',
         advice:
-          'Try clicking Retry on the specific transaction below. If it repeats, click Refresh SQLite Data in the header and check the Movement Log or Master Stock Sheet.',
+          'Try clicking Retry on the specific transaction below. If it repeats, click Refresh Firestore Data in the header and check the Movement Log or Master Stock Sheet.',
         relatedProcess: 'Offline Queue Reconciliation',
         suggestedAction: 'RETRY',
         suggestedActionLabel: 'Retry',

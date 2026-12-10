@@ -20,20 +20,20 @@ export const ElectronArchitectureGuide: React.FC = () => {
     {
       excelConcept: 'Master_Stock Worksheet',
       excelType: 'Flat Table (Cols A:F)',
-      electronConcept: 'master_stock SQLite Table',
-      electronType: 'Normalized Table with Constraints',
+      electronConcept: 'products Firestore Collection',
+      electronType: 'Transactional Collection with Security Rules',
       description:
-        'Converts spreadsheet rows to SQLite rows with CHECK(qty >= 0) and CHECK(category IN (...)), guaranteeing data integrity.',
-      performanceGain: '10x-50x Faster Reads, No Memory Leaks',
+        'Converts spreadsheet rows to Cloud Firestore documents with quantity >= 0 invariants and runTransaction atomicity.',
+      performanceGain: '10x-50x Faster Reads, Offline Multi-Tab Cache',
     },
     {
       excelConcept: 'Movement_Log Worksheet',
       excelType: 'Append-Only Sheet',
-      electronConcept: 'movement_log SQLite Table',
-      electronType: 'Indexed Relational Audit Trail',
+      electronConcept: 'stock_movements Collection',
+      electronType: 'Immutable Indexed Audit Trail',
       description:
-        'Replaces Excel row append loops with atomic SQL INSERT statements linked via FOREIGN KEY (item_id) REFERENCES master_stock(item_id).',
-      performanceGain: 'Instant filtering via B-Tree Indexes',
+        'Replaces Excel row append loops with immutable Firestore audit documents verified by serverTimestamp() and Firebase Auth UID.',
+      performanceGain: 'Instant filtering & Real-Time Listeners',
     },
     {
       excelConcept: 'SUMIFS Multi-Sheet Formulas',
@@ -141,7 +141,7 @@ export const ElectronArchitectureGuide: React.FC = () => {
 
               <div className="sm:col-span-5 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/80 p-2.5 rounded-xl">
                 <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400 uppercase tracking-wider block">
-                  Electron + SQLite
+                  Electron + Firestore
                 </span>
                 <span className="font-bold text-slate-800 dark:text-slate-200 mt-0.5 block">{item.electronConcept}</span>
                 <span className="text-[11px] text-teal-600 dark:text-teal-400 font-mono mt-0.5 block">

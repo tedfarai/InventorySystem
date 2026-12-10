@@ -43,7 +43,7 @@ export async function getBinaryStoreDB(): Promise<IDBPDatabase<IBinaryStoreSchem
 }
 
 /**
- * Store binary data (e.g., SQLite database export) in IndexedDB
+ * Store binary data (e.g., compressed snapshot export) in IndexedDB
  * Replaces localStorage Base64 encoding with efficient blob storage
  *
  * Performance: ~50-70% faster than localStorage for large payloads
@@ -66,7 +66,7 @@ export async function storeBinary(key: string, data: Uint8Array, checksum?: stri
 
 /**
  * Retrieve binary data from IndexedDB
- * Returns Uint8Array for direct use with SQLite.Database constructor
+ * Returns Uint8Array for direct use with archive / snapshot utilities
  */
 export async function retrieveBinary(key: string): Promise<Uint8Array | null> {
   try {

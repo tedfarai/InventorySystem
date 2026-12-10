@@ -29,7 +29,12 @@ const AccountDetailsModal = lazy(() => import('./components/auth/AccountDetailsM
 const ExecutiveDashboardView = lazy(() => import('./components/dashboard/ExecutiveDashboardView').then((module) => ({ default: module.ExecutiveDashboardView })));
 import { UsageTrendProvider } from './context/UsageTrendContext';
 const BackupRemindersModal = lazy(() => import('./components/simulator/BackupRemindersModal').then((module) => ({ default: module.BackupRemindersModal })));
-import { authApi } from './api/inventoryApi';
+import {
+  changeOwnFirebasePassword,
+  registerFirebaseAccount,
+  signInFirebaseUser,
+  signOutFirebaseUser,
+} from './services/firestoreInventory';
 import { realtimeSyncService } from './db/realtimeSyncService';
 import {
   BackupReminderSettings,
@@ -223,7 +228,7 @@ function AppContent() {
     scheduleSettledThemeToast();
   }, [applyThemeToDocument, removeToast, showToast]);
 
-  // SQLite Database Layer & Real-time Collaboration Engine
+  // Cloud Firestore Database Layer & Real-time Collaboration Engine
   const {
     isDbReady,
     dbError,
@@ -287,11 +292,7 @@ function AppContent() {
   } = useSqliteProcurement();
 
   const handleLogout = useCallback(async () => {
-    try {
-      await authApi.logout();
-    } catch (error) {
-      if (!(error instanceof Error && 'status' in error && error.status === 0)) throw error;
-    }
+    await signOutFirebaseUser();
     realtimeSyncService.setAuthenticated(false);
     setCurrentUser(null);
     await refreshAllFromSqlite();
@@ -419,9 +420,9 @@ function AppContent() {
     try {
       const result = await handleAddBulkStockItems(items);
       if (result && result.warning) {
-        showToast('Stock Import Saved Locally', 'warning', `${items.length} items were committed to SQLite. ${result.warning}`);
+        showToast('Stock Import Saved Offline', 'warning', `${items.length} items queued in persistent cache. ${result.warning}`);
       } else {
-        showToast('Stock Import Complete', 'success', `${items.length} stock items were added to the master inventory.`);
+        showToast('Stock Import Complete', 'success', `${items.length} stock items were added to Cloud Firestore.`);
       }
     } catch (e: any) {
       showToast('Stock Import Failed', 'error', e?.message || 'The stock import could not be committed.');
@@ -452,7 +453,7 @@ function AppContent() {
       try {
         const bkp = await handleCreateBackup('MANUAL', note);
         if (bkp) {
-          showToast('SQLite Backup Saved', 'success', `Snapshot ${bkp.id} archived with ${bkp.itemCount} stock items`);
+          showToast('Firestore Backup Saved', 'success', `Snapshot ${bkp.id} archived with ${bkp.itemCount} stock items`);
           return bkp;
         }
         throw new Error('Backup returned empty');
@@ -543,7 +544,7 @@ function AppContent() {
     [backups, backupReminderSettings, handleCreateBackupWithToast, removeToast, showToast]
   );
 
-  // Automatic check once SQLite data finishes loading, plus dismiss stale warning if a backup succeeds
+  // Automatic check once Firestore data finishes loading, plus dismiss stale warning if a backup succeeds
   useEffect(() => {
     if (!isDbReady || isDataLoading) return;
 
@@ -610,7 +611,7 @@ function AppContent() {
           <div className="space-y-2">
             <h2 className="text-xl font-bold tracking-tight">Initializing Paramount Inventory Engine</h2>
             <p className="text-sm text-slate-400">
-              Mounting local SQLite storage and compiling WebAssembly binary...
+              Connecting Cloud Firestore real-time cache and offline IndexedDB storage...
             </p>
           </div>
           <div className="flex items-center justify-center space-x-3 text-emerald-400 text-sm font-medium">
@@ -940,10 +941,9 @@ function AppContent() {
                 currentUser={currentUser}
                 onClose={() => setIsAccountModalOpen(false)}
                 onChangePassword={async (currentPassword, newPassword) => {
-                  await authApi.changePassword(currentPassword, newPassword);
-                  setCurrentUser(null);
+                  await changeOwnFirebasePassword(currentPassword, newPassword);
                   setIsAccountModalOpen(false);
-                  setIsLoginModalOpen(true);
+                  showToast('Account Password Updated', 'success', 'Your Firebase Auth password has been updated.');
                 }}
                 onShowToast={(title, type) => showToast(title, type)}
               />
@@ -995,7 +995,8 @@ function AppContent() {
           admins={admins}
           needsInitialSetup={needsInitialSetup}
           onSuccess={async (admin, password) => {
-            const authenticatedUser = await authApi.login(admin.IssuerID, password);
+            const identifier = (admin.Email || admin.IssuerID || '').trim();
+            const authenticatedUser = await signInFirebaseUser(identifier, password);
             realtimeSyncService.setAuthenticated(true);
             setCurrentUser(authenticatedUser);
             await refreshAllFromSqlite();
@@ -1006,12 +1007,12 @@ function AppContent() {
               `Authenticated as ${authenticatedUser.Role}`
             );
           }}
-          onSetupInitialAdmin={async ({ issuerName, role, password }) => {
-            const createdUser = await authApi.setupInitialAdmin({
-              issuerId: 'ADM001',
-              issuerName,
-              role,
+          onRegisterAccount={async ({ email, displayName, password, roleTitle }) => {
+            const createdUser = await registerFirebaseAccount({
+              email,
+              displayName,
               password,
+              roleTitle,
             });
             realtimeSyncService.setAuthenticated(true);
             setCurrentUser(createdUser);
@@ -1020,7 +1021,7 @@ function AppContent() {
             showToast(
               `Welcome, ${createdUser.IssuerName}`,
               'success',
-              `Superior Administrator (${createdUser.IssuerID}) provisioned`
+              `${createdUser.Role} (${createdUser.IssuerID}) signed in`
             );
           }}
           isOffline={isOffline}

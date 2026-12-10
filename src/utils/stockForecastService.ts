@@ -437,7 +437,7 @@ export interface BuildLinearForecastParams {
 }
 
 /**
- * Pure forecast computation using SQLite-sourced item record and movement logs.
+ * Pure forecast computation using Cloud Firestore item record and movement logs.
  * Never mutates historical records and cleanly flags insufficient or missing data.
  */
 export function buildItemLinearRegressionForecast(
@@ -462,7 +462,7 @@ export function buildItemLinearRegressionForecast(
       isReliable: false,
       status: 'ITEM_NOT_FOUND',
       statusTitle: 'Item Not Found',
-      statusExplanation: 'Select a valid inventory item from the SQLite master stock list to run a forecast.',
+      statusExplanation: 'Select a valid inventory item from the Cloud Firestore master stock list to run a forecast.',
       estimateDisclaimer: ESTIMATE_DISCLAIMER,
       warnings: [],
       assumptions: {
@@ -628,8 +628,8 @@ export function buildItemLinearRegressionForecast(
   if (movementEventsInWindow === 0) {
     const historyHint =
       totalLogsAllTime > 0 && latestLogDateIso
-        ? ` SQLite contains ${totalLogsAllTime} older record${totalLogsAllTime === 1 ? '' : 's'} ending ${formatReadableIsoDate(latestLogDateIso)}. Expand the history window or switch the window anchor to Latest Recorded Movement.`
-        : ' No stock movement records exist in SQLite for this item yet.';
+        ? ` Firestore contains ${totalLogsAllTime} older record${totalLogsAllTime === 1 ? '' : 's'} ending ${formatReadableIsoDate(latestLogDateIso)}. Expand the history window or switch the window anchor to Latest Recorded Movement.`
+        : ' No stock movement records exist in Firestore for this item yet.';
 
     return {
       isReliable: false,

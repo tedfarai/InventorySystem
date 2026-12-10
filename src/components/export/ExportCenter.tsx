@@ -333,7 +333,7 @@ export const ExportCenter: React.FC<ExportCenterProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                Complete engineering blueprint documenting every layer of the application: PWA offline architecture, SQLite WASM schema, Excel simulation engine, multi-item procurement workflows, Two-Man Rule security, PDF generators, and desktop VBA automation modules.
+                Complete engineering blueprint documenting every layer of the application: PWA offline architecture, Cloud Firestore collections &amp; security rules, Excel simulation engine, multi-item procurement workflows, Two-Man Rule security, PDF generators, and desktop VBA automation modules.
               </p>
             </div>
 
