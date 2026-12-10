@@ -44,6 +44,7 @@ import { searchStockItems } from '../../utils/searchEngine';
 import { StockItemDropUpSelect } from '../common/StockItemDropUpSelect';
 import { VisualCountdownTimer } from './VisualCountdownTimer';
 import { DraggableResizableModal } from '../common/DraggableResizableModal';
+import { DesktopWindowTitleBar } from '../common/DesktopWindowTitleBar';
 import { formatCurrency, convertCurrency, getExchangeRate, normalizePriceAndValue } from '../../utils/currencyUtils';
 
 interface StockAdjustmentRequestModalProps {
@@ -345,75 +346,88 @@ export const StockAdjustmentRequestModal: React.FC<StockAdjustmentRequestModalPr
 
   return (
     <DraggableResizableModal
+      isOpen={true}
       onClose={onClose}
       modalId="stock-adjustment-request-modal"
-      className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border-2 border-amber-500/80 w-full max-w-5xl overflow-hidden my-auto"
+      zIndex="z-50"
+      defaultWidthRatio={0.7}
+      defaultHeightRatio={0.94}
+      minWidth={520}
+      minHeight={420}
+      showControls={false}
+      closeOnEsc={true}
+      title="Stock Item Adjustment Request & Authorization Portal"
+      minimizedLabel="Adjustment Request Portal"
+      aria-label="Stock Item Adjustment Request & Authorization Portal"
+      className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-amber-500/80 overflow-hidden flex flex-col"
     >
-      {/* Header */}
-      <div
-        data-drag-handle="true"
-        className="bg-slate-950 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800 cursor-grab active:cursor-grabbing select-none"
-      >
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
+      {/* Desktop Window Title Bar */}
+      <DesktopWindowTitleBar
+        accentTone="amber"
+        folderLabel="Stock Adjustments"
+        folderTooltip="Stock Item Adjustment Request & Authorization Portal"
+        windowTitle="Stock Item Adjustment Request & Authorization Portal"
+        headerIcon={<SlidersHorizontal className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />}
+        onClose={onClose}
+        closeTitle="Close Stock Item Adjustment Request & Authorization Portal"
+        closeAriaLabel="Close Stock Item Adjustment Request & Authorization Portal"
+      />
+
+      {/* Compact Staff Sub-Header */}
+      <div className="bg-gradient-to-r from-slate-950 via-amber-950/60 to-slate-950 text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-amber-800/40 shrink-0">
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0">
             <SlidersHorizontal className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-sm text-slate-100">
-                Stock Item Adjustment Request & Authorization Portal
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-sm text-slate-100 truncate">
+                Stock Item Adjustment Request &amp; Authorization Portal
               </span>
-              <span className="bg-amber-950 text-amber-300 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-amber-800">
+              <span className="bg-amber-950 text-amber-300 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-amber-800 whitespace-nowrap">
                 Staff: {currentUser?.IssuerName || 'Staff'} ({currentUser?.IssuerID || 'ADM'})
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-300/85 mt-0.5 truncate">
               Standard users create structured adjustment lists. Only Superior Admin (Rachel Pickard) can execute adjustments or grant custom-timed access.
             </p>
           </div>
         </div>
-
-        <button
-          onClick={onClose}
-          className="text-slate-400 hover:text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-        >
-          ✕ Close
-        </button>
       </div>
 
-        {/* Security Protocol Banner Notice */}
-        <div className="bg-amber-500/10 border-b border-amber-500/30 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
-          <div className="flex items-center space-x-2.5">
-            <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>
-              <strong>Security Protocol:</strong> "Only Superior Admin can do stock adjustments, contact the Superior Admin User, Create Your Stock Adjustment List and Notify the Superior Admin to Do or Authorize Your Request"
-            </span>
-          </div>
-
-          {hasActiveTimedPass && (
-            <div className="bg-purple-600 text-white px-3 py-1 rounded-lg text-xs font-bold flex items-center space-x-1.5 shrink-0 shadow-xs animate-pulse">
-              <Zap className="w-3.5 h-3.5" />
-              <span>Active Timed Access Granted!</span>
-            </div>
-          )}
+      {/* Security Protocol Banner Notice */}
+      <div className="bg-amber-500/10 border-b border-amber-500/30 px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200 shrink-0">
+        <div className="flex items-center space-x-2.5">
+          <ShieldAlert className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+          <span>
+            <strong>Security Protocol:</strong> &ldquo;Only Superior Admin can do stock adjustments, contact the Superior Admin User, Create Your Stock Adjustment List and Notify the Superior Admin to Do or Authorize Your Request&rdquo;
+          </span>
         </div>
 
-        {/* Visual Countdown Timer for Staff when Timed Access is Granted */}
         {hasActiveTimedPass && (
-          <div className="p-4 bg-slate-950 border-b border-purple-800/60">
-            <VisualCountdownTimer
-              timedWindow={activeTimedWindow}
-              onLaunchAdjustment={() => {
-                onClose();
-                if (onOpenDirectAdjustmentTab) onOpenDirectAdjustmentTab();
-              }}
-            />
+          <div className="bg-purple-600 text-white px-3 py-1 rounded-lg text-xs font-bold flex items-center space-x-1.5 shrink-0 shadow-xs animate-pulse">
+            <Zap className="w-3.5 h-3.5" />
+            <span>Active Timed Access Granted!</span>
           </div>
         )}
+      </div>
 
-        {/* Navigation Tabs */}
-        <div className="bg-slate-100 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 px-5 pt-2 flex items-center justify-between">
-          <div className="flex space-x-1">
+      {/* Visual Countdown Timer for Staff when Timed Access is Granted */}
+      {hasActiveTimedPass && (
+        <div className="p-4 bg-slate-950 border-b border-purple-800/60 shrink-0">
+          <VisualCountdownTimer
+            timedWindow={activeTimedWindow}
+            onLaunchAdjustment={() => {
+              onClose();
+              if (onOpenDirectAdjustmentTab) onOpenDirectAdjustmentTab();
+            }}
+          />
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="bg-slate-100 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 px-5 pt-2 flex items-center justify-between shrink-0 overflow-x-auto">
+        <div className="flex space-x-1">
             <button
               onClick={() => setActiveTab('create')}
               className={`flex items-center space-x-2 px-4 py-2.5 rounded-t-xl text-xs font-bold transition border-t-2 ${
@@ -784,7 +798,8 @@ export const StockAdjustmentRequestModal: React.FC<StockAdjustmentRequestModalPr
                         No items added yet. Select a stock item above, input your physical count, and click "Add Item to Adjustment List Cart".
                       </div>
                     ) : (
-                      <table className="w-full text-xs text-left border-collapse">
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[780px] text-xs text-left border-collapse">
                         <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                           <tr>
                             <th className="p-2.5">Item Code & Name</th>
@@ -859,6 +874,7 @@ export const StockAdjustmentRequestModal: React.FC<StockAdjustmentRequestModalPr
                           ))}
                         </tbody>
                       </table>
+                      </div>
                     )}
                   </div>
 
@@ -952,7 +968,8 @@ export const StockAdjustmentRequestModal: React.FC<StockAdjustmentRequestModalPr
                     <div className="bg-slate-100 dark:bg-slate-800 px-4 py-2 border-b border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-200">
                       Itemized Breakdown ({itemList.length} items):
                     </div>
-                    <table className="w-full text-xs text-left border-collapse">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[760px] text-xs text-left border-collapse">
                       <thead className="bg-slate-50 dark:bg-slate-800/50 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                         <tr>
                           <th className="p-2.5">Item</th>
@@ -1006,6 +1023,7 @@ export const StockAdjustmentRequestModal: React.FC<StockAdjustmentRequestModalPr
                         ))}
                       </tbody>
                     </table>
+                    </div>
                   </div>
 
                   {/* Submission Action Bar */}

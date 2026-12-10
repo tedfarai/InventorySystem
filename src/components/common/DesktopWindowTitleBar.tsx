@@ -7,7 +7,7 @@ export interface DesktopWindowTitleBarProps {
   folderTooltip?: string;
   windowTitle: string;
   headerIcon?: React.ReactNode;
-  accentTone?: 'emerald' | 'blue' | 'amber';
+  accentTone?: 'emerald' | 'blue' | 'amber' | 'purple' | 'rose';
   onClose: () => void;
   closeAriaLabel?: string;
   closeTitle?: string;
@@ -48,6 +48,10 @@ export const DesktopWindowTitleBar: React.FC<DesktopWindowTitleBarProps> = ({
       ? 'bg-blue-500/15 text-blue-300 border-blue-500/30'
       : accentTone === 'amber'
       ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+      : accentTone === 'purple'
+      ? 'bg-purple-500/15 text-purple-300 border-purple-500/30'
+      : accentTone === 'rose'
+      ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
       : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
 
   return (

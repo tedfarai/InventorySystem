@@ -30,6 +30,7 @@ import {
   AdjustmentReasonCode,
 } from '../../types';
 import { DraggableResizableModal } from '../common/DraggableResizableModal';
+import { DesktopWindowTitleBar } from '../common/DesktopWindowTitleBar';
 import { formatCurrency } from '../../utils/currencyUtils';
 
 interface SuperiorAdminAdjustmentManagerModalProps {
@@ -85,24 +86,51 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
   if (!isSuperiorAdmin) {
     return (
       <DraggableResizableModal
+        isOpen={true}
         onClose={onClose}
         modalId="adjustment-manager-access-restricted"
-        className="bg-white dark:bg-slate-900 rounded-2xl p-6 max-w-md border-2 border-rose-600 text-center space-y-4 shadow-2xl my-auto flex flex-col"
+        zIndex="z-50"
+        defaultWidthRatio={0.7}
+        defaultHeightRatio={0.94}
+        minWidth={440}
+        minHeight={360}
+        showControls={false}
+        closeOnEsc={true}
+        title="Stock Adjustment Manager — Access Restricted"
+        minimizedLabel="Adjustment Manager — Restricted"
+        aria-label="Stock Adjustment Manager — Access Restricted"
+        className="bg-white dark:bg-slate-900 rounded-xl border-2 border-rose-600/80 shadow-2xl overflow-hidden flex flex-col"
       >
-        <div data-drag-handle="true" className="cursor-grab active:cursor-grabbing select-none shrink-0">
-          <XCircle className="w-12 h-12 text-rose-600 mx-auto" />
-          <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 mt-2">Access Restricted</h3>
-        </div>
-        <p className="text-xs text-slate-600 dark:text-slate-400 flex-1">
-          Only Rachel Pickard (Superior Super Admin - ADM001) has clearance to manage stock adjustment requests and grant timed access windows.
-        </p>
-        <div className="shrink-0">
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-800 transition"
-          >
-            Close
-          </button>
+        <DesktopWindowTitleBar
+          accentTone="rose"
+          folderLabel="Stock Adjustments"
+          folderTooltip="Stock Adjustment Authorization & Timed Access Manager"
+          windowTitle="Access Restricted — Superior Admin Only"
+          headerIcon={<Lock className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />}
+          onClose={onClose}
+          closeTitle="Close Access Restricted Notice"
+          closeAriaLabel="Close Access Restricted Notice"
+        />
+
+        <div className="flex-1 min-h-0 overflow-y-auto p-6 sm:p-8 flex items-center justify-center">
+          <div className="max-w-lg w-full bg-slate-50 dark:bg-slate-950/70 border border-rose-200 dark:border-rose-900/70 rounded-2xl p-6 sm:p-8 text-center space-y-4 shadow-sm">
+            <div className="w-14 h-14 rounded-full bg-rose-100 dark:bg-rose-950/80 border border-rose-300 dark:border-rose-700 flex items-center justify-center mx-auto">
+              <XCircle className="w-8 h-8 text-rose-600 dark:text-rose-400" />
+            </div>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">Access Restricted</h3>
+            <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Only Rachel Pickard (Superior Super Admin - ADM001) has clearance to manage stock adjustment requests and grant timed access windows.
+            </p>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2 bg-slate-900 dark:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer hover:bg-slate-800 dark:hover:bg-slate-700 transition"
+              >
+                Close Window
+              </button>
+            </div>
+          </div>
         </div>
       </DraggableResizableModal>
     );
@@ -167,72 +195,85 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
 
   return (
     <DraggableResizableModal
+      isOpen={true}
       onClose={onClose}
       modalId="superior-admin-adjustment-manager-modal"
-      className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border-2 border-purple-600/80 w-full max-w-5xl overflow-hidden my-auto"
+      zIndex="z-50"
+      defaultWidthRatio={0.7}
+      defaultHeightRatio={0.94}
+      minWidth={520}
+      minHeight={420}
+      showControls={false}
+      closeOnEsc={!timedModalRequest && !executeModalRequest && !rejectModalRequest}
+      title="Stock Adjustment Authorization & Timed Access Manager"
+      minimizedLabel="Stock Adjustment Manager"
+      aria-label="Stock Adjustment Authorization & Timed Access Manager"
+      className="bg-white dark:bg-slate-900 rounded-xl shadow-2xl border-2 border-purple-600/80 overflow-hidden flex flex-col"
     >
-      {/* Header */}
-      <div
-        data-drag-handle="true"
-        className="bg-slate-950 text-white px-5 py-4 flex items-center justify-between border-b border-slate-800 cursor-grab active:cursor-grabbing select-none"
-      >
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center border border-purple-500/30 shrink-0">
+      {/* Desktop Window Title Bar (Folder Icon/Name Left, Window Controls Far Top-Right) */}
+      <DesktopWindowTitleBar
+        accentTone="purple"
+        folderLabel="Stock Adjustments"
+        folderTooltip="Stock Adjustment Authorization & Timed Access Manager"
+        windowTitle="Stock Adjustment Authorization & Timed Access Manager"
+        headerIcon={<ShieldCheck className="w-3.5 h-3.5 text-purple-400 shrink-0" aria-hidden="true" />}
+        onClose={onClose}
+        closeTitle="Close Stock Adjustment Authorization & Timed Access Manager"
+        closeAriaLabel="Close Stock Adjustment Authorization & Timed Access Manager"
+      />
+
+      {/* Compact Superior Super Admin Sub-Header */}
+      <div className="bg-gradient-to-r from-slate-950 via-purple-950/80 to-slate-950 text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-purple-800/50 shrink-0">
+        <div className="flex items-center space-x-3 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center border border-purple-500/40 shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-bold text-sm text-slate-100">
-                Stock Adjustment Authorization & Timed Access Manager
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-bold text-sm text-slate-100 truncate">
+                Stock Adjustment Authorization &amp; Timed Access Manager
               </span>
-              <span className="bg-purple-950 text-purple-300 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-purple-800">
+              <span className="bg-purple-950/90 text-purple-200 px-2 py-0.5 rounded text-[10px] font-mono font-bold border border-purple-700/80 whitespace-nowrap">
                 Superior Super Admin: Rachel Pickard (ADM001)
               </span>
             </div>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-300/85 mt-0.5 truncate">
               Review staff stock adjustment request batches, directly authorize 1-click execution, or grant custom-timed access windows.
             </p>
           </div>
         </div>
-
-        <button
-          onClick={onClose}
-          className="text-slate-400 hover:text-white text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-slate-800 transition cursor-pointer"
-        >
-          ✕ Close
-        </button>
       </div>
 
-        {/* Metric Summary Ribbon */}
-        <div className="bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Total Requests</span>
-            <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{safeRequests.length} Batches</span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Pending Authorization</span>
-            <span className="text-sm font-bold text-amber-600 dark:text-amber-400">{pendingCount} Awaiting Action</span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Active Timed Windows</span>
-            <span className="text-sm font-bold text-purple-600 dark:text-purple-400">{activeTimedCount} Active Passes</span>
-          </div>
-
-          <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
-            <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Authority Level</span>
-            <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Exclusive Sole Sign-Off</span>
-          </div>
+      {/* Metric Summary Ribbon */}
+      <div className="bg-slate-100 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 px-5 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0">
+        <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Total Requests</span>
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{safeRequests.length} Batches</span>
         </div>
 
-        {/* Feedback Alert */}
-        {actionFeedback && (
-          <div className="m-5 mb-0 bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 p-3.5 rounded-xl text-xs font-semibold flex items-center space-x-2 animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-            <span>{actionFeedback}</span>
-          </div>
-        )}
+        <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Pending Authorization</span>
+          <span className="text-sm font-bold text-amber-600 dark:text-amber-400">{pendingCount} Awaiting Action</span>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Active Timed Windows</span>
+          <span className="text-sm font-bold text-purple-600 dark:text-purple-400">{activeTimedCount} Active Passes</span>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 p-2.5 rounded-xl border border-slate-200 dark:border-slate-800">
+          <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-bold">Authority Level</span>
+          <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Exclusive Sole Sign-Off</span>
+        </div>
+      </div>
+
+      {/* Feedback Alert */}
+      {actionFeedback && (
+        <div className="mx-5 mt-4 mb-0 bg-emerald-50 dark:bg-emerald-950/80 border border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200 p-3.5 rounded-xl text-xs font-semibold flex items-center space-x-2 animate-in fade-in shrink-0">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          <span>{actionFeedback}</span>
+        </div>
+      )}
 
         {/* Main Body */}
         <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto space-y-5">
@@ -320,25 +361,25 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
                     </div>
 
                     {/* Superior Admin Action Buttons */}
-                    <div className="flex items-center space-x-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {isPending && (
                         <>
                           {/* Option 1: 1-Click Authorize & Execute Directly */}
                           <button
                             type="button"
                             onClick={() => setExecuteModalRequest(req)}
-                            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center space-x-1.5"
+                            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center space-x-1.5 cursor-pointer"
                             title="Execute all item adjustments immediately on Master_Stock on behalf of requester"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>1-Click Authorize & Execute</span>
+                            <span>1-Click Authorize &amp; Execute</span>
                           </button>
 
                           {/* Option 2: Grant Custom Timed Access Pass */}
                           <button
                             type="button"
                             onClick={() => setTimedModalRequest(req)}
-                            className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center space-x-1.5"
+                            className="px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-xs shadow-xs transition flex items-center space-x-1.5 cursor-pointer"
                             title="Grant requester a custom timed window to adjust ONLY the items on their list"
                           >
                             <Clock className="w-3.5 h-3.5" />
@@ -349,7 +390,7 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
                           <button
                             type="button"
                             onClick={() => setRejectModalRequest(req)}
-                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold"
+                            className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg text-xs font-semibold cursor-pointer"
                           >
                             Reject
                           </button>
@@ -364,7 +405,7 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
                           <button
                             type="button"
                             onClick={() => onRevokeTimedAccess(req.id)}
-                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold"
+                            className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold cursor-pointer"
                           >
                             Revoke Access
                           </button>
@@ -374,8 +415,8 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
                   </div>
 
                   {/* Item List Table */}
-                  <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden text-xs">
-                    <table className="w-full text-left">
+                  <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-x-auto text-xs">
+                    <table className="w-full min-w-[760px] text-left">
                       <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-400 font-mono text-[11px]">
                         <tr>
                           <th className="p-2">Item ID & Description</th>
@@ -458,86 +499,131 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
         {/* SUB-MODAL: GRANT CUSTOM TIMED ACCESS PASS */}
         {timedModalRequest && (
           <DraggableResizableModal
+            isOpen={true}
             onClose={() => setTimedModalRequest(null)}
             modalId="grant-timed-access-modal"
             zIndex="z-60"
-            className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-purple-500 shadow-2xl w-full max-w-lg overflow-hidden my-auto flex flex-col"
+            defaultWidthRatio={0.7}
+            defaultHeightRatio={0.94}
+            minWidth={460}
+            minHeight={380}
+            showControls={false}
+            closeOnEsc={true}
+            title="Grant Custom-Timed Stock Adjustment Access"
+            minimizedLabel={`Timed Access — ${timedModalRequest.id}`}
+            aria-label="Grant Custom-Timed Stock Adjustment Access"
+            className="bg-white dark:bg-slate-900 rounded-xl border-2 border-purple-500 shadow-2xl overflow-hidden flex flex-col"
           >
-            <div
-              data-drag-handle="true"
-              className="bg-purple-600 text-white p-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none shrink-0"
-            >
-              <div className="flex items-center space-x-2">
-                <Clock className="w-5 h-5" />
-                <span className="font-bold text-sm">Grant Custom-Timed Stock Adjustment Access</span>
+            <DesktopWindowTitleBar
+              accentTone="purple"
+              folderLabel="Timed Access"
+              folderTooltip="Stock Adjustment Timed Access Authorization"
+              windowTitle="Grant Custom-Timed Stock Adjustment Access"
+              headerIcon={<Clock className="w-3.5 h-3.5 text-purple-400 shrink-0" aria-hidden="true" />}
+              onClose={() => setTimedModalRequest(null)}
+              closeTitle="Close Grant Timed Access"
+              closeAriaLabel="Close Grant Timed Access"
+            />
+
+            <div className="bg-gradient-to-r from-purple-700 via-purple-800 to-slate-900 text-white px-5 py-3 flex items-center space-x-3 border-b border-purple-500/40 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <Clock className="w-4 h-4 text-purple-100" />
               </div>
-              <button
-                onClick={() => setTimedModalRequest(null)}
-                className="text-white/80 hover:text-white font-bold cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">Grant Custom-Timed Stock Adjustment Access</div>
+                <p className="text-[11px] text-purple-100/85 truncate">
+                  Configure an exclusive adjustment time window scoped strictly to the requested SKUs.
+                </p>
+              </div>
             </div>
 
-            <div className="p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
-              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1 font-mono text-[11px]">
-                <div><strong>Requester:</strong> {timedModalRequest.requesterName} ({timedModalRequest.requesterId})</div>
-                <div><strong>Batch Title:</strong> {timedModalRequest.requestTitle}</div>
-                <div><strong>Permitted Items ({timedModalRequest.items.length}):</strong> {timedModalRequest.items.map((i) => i.ItemID).join(', ')}</div>
-              </div>
-
-              <div className="space-y-2">
-                <label className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
-                  Select Access Window Duration:
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[15, 30, 45, 60].map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setCustomDurationMinutes(mins)}
-                      className={`py-2 rounded-lg font-mono font-bold text-xs transition ${
-                        customDurationMinutes === mins
-                          ? 'bg-purple-600 text-white shadow-xs'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      {mins} Mins
-                    </button>
-                  ))}
+            <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto">
+              <div className="max-w-3xl mx-auto space-y-5 text-xs">
+                <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2 font-mono text-[11px]">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Requester</span>
+                      <strong className="text-slate-900 dark:text-slate-100">{timedModalRequest.requesterName} ({timedModalRequest.requesterId})</strong>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Batch Reference</span>
+                      <strong className="text-purple-700 dark:text-purple-300">{timedModalRequest.id}</strong>
+                    </div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Batch Title</span>
+                    <span className="text-slate-800 dark:text-slate-200 font-sans font-semibold">{timedModalRequest.requestTitle}</span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold mb-1">
+                      Permitted Items ({timedModalRequest.items.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {timedModalRequest.items.map((i) => (
+                        <span
+                          key={i.ItemID}
+                          className="inline-flex items-center px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-800 dark:text-slate-200"
+                        >
+                          {i.ItemID} — {i.ItemName}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="flex items-center space-x-2 pt-1">
-                  <span className="text-slate-500 font-mono text-[11px]">Or Custom Minutes:</span>
-                  <input
-                    type="number"
-                    min="5"
-                    max="480"
-                    value={customDurationMinutes}
-                    onChange={(e) => setCustomDurationMinutes(Math.max(5, parseInt(e.target.value, 10) || 5))}
-                    className="w-24 px-2 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold"
+                <div className="space-y-2.5 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <label className="font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
+                    Select Access Window Duration:
+                  </label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {[15, 30, 45, 60].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setCustomDurationMinutes(mins)}
+                        className={`py-2.5 rounded-lg font-mono font-bold text-xs transition cursor-pointer ${
+                          customDurationMinutes === mins
+                            ? 'bg-purple-600 text-white shadow-xs'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-purple-400'
+                        }`}
+                      >
+                        {mins} Mins
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center space-x-2 pt-2">
+                    <span className="text-slate-500 font-mono text-[11px]">Or Custom Minutes:</span>
+                    <input
+                      type="number"
+                      min="5"
+                      max="480"
+                      value={customDurationMinutes}
+                      onChange={(e) => setCustomDurationMinutes(Math.max(5, parseInt(e.target.value, 10) || 5))}
+                      className="w-24 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-mono font-bold"
+                    />
+                    <span className="text-slate-500 text-[11px]">Minutes (5–480)</span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-800 dark:text-slate-200 block">
+                    Authorization Memo / Notes:
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={timedNotes}
+                    onChange={(e) => setTimedNotes(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
                   />
-                  <span className="text-slate-500 text-[11px]">Minutes</span>
                 </div>
-              </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 dark:text-slate-200">
-                  Authorization Memo / Notes:
-                </label>
-                <textarea
-                  rows={2}
-                  value={timedNotes}
-                  onChange={(e) => setTimedNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="bg-purple-50 dark:bg-purple-950/40 p-3 rounded-xl border border-purple-200 dark:border-purple-800 text-[11px] text-purple-900 dark:text-purple-200 flex items-start space-x-2">
-                <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
-                <span>
-                  <strong>Strict Access Scope:</strong> {timedModalRequest.requesterName} will be granted access to the Stock Adjustment dialogue for <strong>{customDurationMinutes} minutes</strong>, strictly restricted to adjust the <strong>{timedModalRequest.items.length} items</strong> on this approved list.
-                </span>
+                <div className="bg-purple-50 dark:bg-purple-950/40 p-3.5 rounded-xl border border-purple-200 dark:border-purple-800 text-[11px] text-purple-900 dark:text-purple-200 flex items-start space-x-2">
+                  <Sparkles className="w-4 h-4 text-purple-600 shrink-0 mt-0.5" />
+                  <span>
+                    <strong>Strict Access Scope:</strong> {timedModalRequest.requesterName} will be granted access to the Stock Adjustment dialogue for <strong>{customDurationMinutes} minutes</strong>, strictly restricted to adjust the <strong>{timedModalRequest.items.length} items</strong> on this approved list.
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -545,7 +631,7 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
               <button
                 type="button"
                 onClick={() => setTimedModalRequest(null)}
-                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>
@@ -564,48 +650,113 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
         {/* SUB-MODAL: DIRECT EXECUTION CONFIRMATION */}
         {executeModalRequest && (
           <DraggableResizableModal
+            isOpen={true}
             onClose={() => setExecuteModalRequest(null)}
             modalId="direct-execution-confirmation-modal"
             zIndex="z-60"
-            className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-emerald-500 shadow-2xl w-full max-w-lg overflow-hidden my-auto flex flex-col"
+            defaultWidthRatio={0.7}
+            defaultHeightRatio={0.94}
+            minWidth={460}
+            minHeight={380}
+            showControls={false}
+            closeOnEsc={true}
+            title="Direct Stock Adjustment Authorization"
+            minimizedLabel={`Authorize — ${executeModalRequest.id}`}
+            aria-label="Direct Stock Adjustment Authorization"
+            className="bg-white dark:bg-slate-900 rounded-xl border-2 border-emerald-500 shadow-2xl overflow-hidden flex flex-col"
           >
-            <div
-              data-drag-handle="true"
-              className="bg-emerald-600 text-white p-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none shrink-0"
-            >
-              <div className="flex items-center space-x-2">
-                <CheckCircle2 className="w-5 h-5" />
-                <span className="font-bold text-sm">Direct Stock Adjustment Authorization</span>
+            <DesktopWindowTitleBar
+              accentTone="emerald"
+              folderLabel="Direct Authorization"
+              folderTooltip="Direct Stock Adjustment Execution"
+              windowTitle="Direct Stock Adjustment Authorization"
+              headerIcon={<CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" aria-hidden="true" />}
+              onClose={() => setExecuteModalRequest(null)}
+              closeTitle="Close Direct Stock Adjustment Authorization"
+              closeAriaLabel="Close Direct Stock Adjustment Authorization"
+            />
+
+            <div className="bg-gradient-to-r from-emerald-700 via-emerald-800 to-slate-900 text-white px-5 py-3 flex items-center space-x-3 border-b border-emerald-500/40 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-100" />
               </div>
-              <button
-                onClick={() => setExecuteModalRequest(null)}
-                className="text-white/80 hover:text-white font-bold cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">Direct Stock Adjustment Authorization</div>
+                <p className="text-[11px] text-emerald-100/85 truncate">
+                  Verify physical count variances below before committing straight to Master_Stock and issuing an Adjustment Voucher PDF.
+                </p>
+              </div>
             </div>
 
-            <div className="p-5 space-y-3 text-xs flex-1 min-h-0 overflow-y-auto">
-              <p className="leading-relaxed text-slate-700 dark:text-slate-300">
-                You are about to directly execute and apply the following stock discrepancy reconciliation batch into <strong>Master_Stock</strong>:
-              </p>
+            <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto">
+              <div className="max-w-3xl mx-auto space-y-4 text-xs">
+                <p className="leading-relaxed text-slate-700 dark:text-slate-300">
+                  You are about to directly execute and apply the following stock discrepancy reconciliation batch into <strong>Master_Stock</strong>:
+                </p>
 
-              <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700 font-mono text-[11px] space-y-1">
-                <div><strong>Batch Ref:</strong> {executeModalRequest.id} — {executeModalRequest.requestTitle}</div>
-                <div><strong>Requester:</strong> {executeModalRequest.requesterName} ({executeModalRequest.requesterId})</div>
-                <div><strong>Total Stock Items to Adjust:</strong> {executeModalRequest.items.length} items</div>
-              </div>
+                <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200 dark:border-slate-700 font-mono text-[11px] grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Batch Ref</span>
+                    <strong className="text-slate-900 dark:text-slate-100">{executeModalRequest.id}</strong>
+                    <div className="font-sans text-[11px] text-slate-600 dark:text-slate-300 mt-0.5">{executeModalRequest.requestTitle}</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Requester</span>
+                    <strong className="text-slate-900 dark:text-slate-100">{executeModalRequest.requesterName}</strong>
+                    <div className="text-[10px] text-slate-500">{executeModalRequest.requesterId}</div>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-bold">Items to Adjust</span>
+                    <strong className="text-emerald-700 dark:text-emerald-400">{executeModalRequest.items.length} Stock Item(s)</strong>
+                  </div>
+                </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 dark:text-slate-200">
-                  Superior Admin Execution Memo:
-                </label>
-                <textarea
-                  rows={2}
-                  value={executionNotes}
-                  onChange={(e) => setExecutionNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
-                />
+                {/* Itemized Preview Table */}
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto bg-white dark:bg-slate-900">
+                  <table className="w-full min-w-[560px] text-left text-xs">
+                    <thead className="bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-400 font-mono text-[10px] uppercase">
+                      <tr>
+                        <th className="p-2.5">SKU &amp; Item</th>
+                        <th className="p-2.5 text-right">System Qty</th>
+                        <th className="p-2.5 text-right">Physical Count</th>
+                        <th className="p-2.5 text-right">Variance</th>
+                        <th className="p-2.5">Reason</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {executeModalRequest.items.map((it) => (
+                        <tr key={it.ItemID}>
+                          <td className="p-2.5 font-mono">
+                            <strong>{it.ItemID}</strong>
+                            <div className="font-sans text-[11px] text-slate-600 dark:text-slate-400">{it.ItemName}</div>
+                          </td>
+                          <td className="p-2.5 text-right font-mono">{it.CurrentSystemQty} {it.Unit}</td>
+                          <td className="p-2.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                            {it.ProposedPhysicalQty} {it.Unit}
+                          </td>
+                          <td className="p-2.5 text-right font-mono font-bold">
+                            <span className={it.VarianceQty < 0 ? 'text-red-600' : it.VarianceQty > 0 ? 'text-emerald-600' : 'text-teal-600'}>
+                              {it.VarianceQty > 0 ? `+${it.VarianceQty}` : it.VarianceQty} {it.Unit}
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-[11px] text-slate-700 dark:text-slate-300">{it.ReasonLabel}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-800 dark:text-slate-200 block">
+                    Superior Admin Execution Memo:
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={executionNotes}
+                    onChange={(e) => setExecutionNotes(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
+                  />
+                </div>
               </div>
             </div>
 
@@ -614,7 +765,7 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
                 type="button"
                 disabled={isExecutingDirect}
                 onClick={() => setExecuteModalRequest(null)}
-                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -634,39 +785,65 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
         {/* SUB-MODAL: REJECTION NOTES */}
         {rejectModalRequest && (
           <DraggableResizableModal
+            isOpen={true}
             onClose={() => setRejectModalRequest(null)}
             modalId="reject-stock-adjustment-modal"
             zIndex="z-60"
-            className="bg-white dark:bg-slate-900 rounded-2xl border-2 border-rose-500 shadow-2xl w-full max-w-md overflow-hidden my-auto flex flex-col"
+            defaultWidthRatio={0.7}
+            defaultHeightRatio={0.94}
+            minWidth={440}
+            minHeight={360}
+            showControls={false}
+            closeOnEsc={true}
+            title="Reject Stock Adjustment Request"
+            minimizedLabel={`Reject Request — ${rejectModalRequest.id}`}
+            aria-label="Reject Stock Adjustment Request"
+            className="bg-white dark:bg-slate-900 rounded-xl border-2 border-rose-500 shadow-2xl overflow-hidden flex flex-col"
           >
-            <div
-              data-drag-handle="true"
-              className="bg-rose-600 text-white p-4 flex items-center justify-between cursor-grab active:cursor-grabbing select-none shrink-0"
-            >
-              <div className="flex items-center space-x-2">
-                <AlertTriangle className="w-5 h-5" />
-                <span className="font-bold text-sm">Reject Stock Adjustment Request</span>
+            <DesktopWindowTitleBar
+              accentTone="rose"
+              folderLabel="Rejection Review"
+              folderTooltip="Stock Adjustment Rejection & Recount Notice"
+              windowTitle="Reject Stock Adjustment Request"
+              headerIcon={<AlertTriangle className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />}
+              onClose={() => setRejectModalRequest(null)}
+              closeTitle="Close Reject Stock Adjustment Request"
+              closeAriaLabel="Close Reject Stock Adjustment Request"
+            />
+
+            <div className="bg-gradient-to-r from-rose-700 via-rose-800 to-slate-900 text-white px-5 py-3 flex items-center space-x-3 border-b border-rose-500/40 shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4 h-4 text-rose-100" />
               </div>
-              <button
-                onClick={() => setRejectModalRequest(null)}
-                className="text-white/80 hover:text-white font-bold cursor-pointer"
-              >
-                ✕
-              </button>
+              <div className="min-w-0">
+                <div className="font-bold text-sm truncate">Reject Stock Adjustment Request</div>
+                <p className="text-[11px] text-rose-100/85 truncate">
+                  Return request #{rejectModalRequest.id} to {rejectModalRequest.requesterName} with recount or audit instructions.
+                </p>
+              </div>
             </div>
 
-            <div className="p-5 space-y-3 text-xs flex-1 min-h-0 overflow-y-auto">
-              <div className="space-y-1">
-                <label className="font-bold text-slate-800 dark:text-slate-200">
-                  Reason for Rejection / Recount Instructions:
-                </label>
-                <textarea
-                  rows={3}
-                  value={rejectNotes}
-                  onChange={(e) => setRejectNotes(e.target.value)}
-                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
-                  required
-                />
+            <div className="p-5 sm:p-6 flex-1 min-h-0 overflow-y-auto">
+              <div className="max-w-2xl mx-auto space-y-4 text-xs">
+                <div className="bg-slate-50 dark:bg-slate-800/70 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1 font-mono text-[11px]">
+                  <div><strong>Batch Ref:</strong> {rejectModalRequest.id}</div>
+                  <div><strong>Title:</strong> <span className="font-sans">{rejectModalRequest.requestTitle}</span></div>
+                  <div><strong>Requester:</strong> {rejectModalRequest.requesterName} ({rejectModalRequest.requesterId})</div>
+                  <div><strong>Items Listed:</strong> {rejectModalRequest.items.length} SKU(s)</div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="font-bold text-slate-800 dark:text-slate-200 block">
+                    Reason for Rejection / Recount Instructions:
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={rejectNotes}
+                    onChange={(e) => setRejectNotes(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-xs"
+                    required
+                  />
+                </div>
               </div>
             </div>
 
@@ -674,7 +851,7 @@ export const SuperiorAdminAdjustmentManagerModal: React.FC<SuperiorAdminAdjustme
               <button
                 type="button"
                 onClick={() => setRejectModalRequest(null)}
-                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 text-xs font-semibold cursor-pointer"
+                className="px-4 py-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 text-xs font-semibold cursor-pointer"
               >
                 Cancel
               </button>

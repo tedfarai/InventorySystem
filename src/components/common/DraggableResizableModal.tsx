@@ -816,51 +816,51 @@ export const DraggableResizableModal: React.FC<DraggableResizableModalProps> = (
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'n')}
-                className="absolute top-0 left-4 right-4 h-4 cursor-ns-resize z-50 touch-none group flex items-start justify-center"
+                className="absolute top-0 left-3 right-3 h-2 cursor-ns-resize z-50 touch-none group flex items-start justify-center"
                 title="Drag to resize vertically from top"
                 aria-label="Resize window vertically from top"
               >
-                <div className="w-16 h-1 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/60 group-active:bg-emerald-500 transition-colors mt-0.5" />
+                <div className="w-16 h-0.5 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/70 group-active:bg-emerald-500 transition-colors mt-0.5" />
               </div>
 
               {/* South Edge (Bottom) */}
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 's')}
-                className="absolute bottom-0 left-4 right-4 h-4 cursor-ns-resize z-50 touch-none group flex items-end justify-center"
+                className="absolute bottom-0 left-3 right-3 h-2 cursor-ns-resize z-50 touch-none group flex items-end justify-center"
                 title="Drag to resize vertically from bottom"
                 aria-label="Resize window vertically from bottom"
               >
-                <div className="w-16 h-1 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/60 group-active:bg-emerald-500 transition-colors mb-0.5" />
+                <div className="w-16 h-0.5 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/70 group-active:bg-emerald-500 transition-colors mb-0.5" />
               </div>
 
               {/* East Edge (Right) */}
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'e')}
-                className="absolute top-4 bottom-4 right-0 w-4 cursor-ew-resize z-50 touch-none group flex items-center justify-end"
+                className="absolute top-3 bottom-3 right-0 w-2 cursor-ew-resize z-50 touch-none group flex items-center justify-end"
                 title="Drag to resize horizontally from right"
                 aria-label="Resize window horizontally from right"
               >
-                <div className="h-16 w-1 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/60 group-active:bg-emerald-500 transition-colors mr-0.5" />
+                <div className="h-16 w-0.5 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/70 group-active:bg-emerald-500 transition-colors mr-0.5" />
               </div>
 
               {/* West Edge (Left) */}
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'w')}
-                className="absolute top-4 bottom-4 left-0 w-4 cursor-ew-resize z-50 touch-none group flex items-center justify-start"
+                className="absolute top-3 bottom-3 left-0 w-2 cursor-ew-resize z-50 touch-none group flex items-center justify-start"
                 title="Drag to resize horizontally from left"
                 aria-label="Resize window horizontally from left"
               >
-                <div className="h-16 w-1 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/60 group-active:bg-emerald-500 transition-colors ml-0.5" />
+                <div className="h-16 w-0.5 rounded-full bg-slate-400/0 group-hover:bg-emerald-500/70 group-active:bg-emerald-500 transition-colors ml-0.5" />
               </div>
 
               {/* North-West Corner */}
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'nw')}
-                className="absolute top-0 left-0 w-5 h-5 cursor-nwse-resize z-50 touch-none rounded-tl-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
+                className="absolute top-0 left-0 w-3 h-3 cursor-nwse-resize z-50 touch-none rounded-tl-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
                 title="Drag to resize diagonally"
                 aria-label="Resize window diagonally from top left"
               />
@@ -869,7 +869,7 @@ export const DraggableResizableModal: React.FC<DraggableResizableModalProps> = (
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'ne')}
-                className="absolute top-0 right-0 w-5 h-5 cursor-nesw-resize z-50 touch-none rounded-tr-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
+                className="absolute top-0 right-0 w-3 h-3 cursor-nesw-resize z-50 touch-none rounded-tr-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
                 title="Drag to resize diagonally"
                 aria-label="Resize window diagonally from top right"
               />
@@ -878,7 +878,7 @@ export const DraggableResizableModal: React.FC<DraggableResizableModalProps> = (
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'sw')}
-                className="absolute bottom-0 left-0 w-5 h-5 cursor-nesw-resize z-50 touch-none rounded-bl-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
+                className="absolute bottom-0 left-0 w-3 h-3 cursor-nesw-resize z-50 touch-none rounded-bl-xl hover:bg-emerald-500/30 active:bg-emerald-500/50 transition-colors"
                 title="Drag to resize diagonally"
                 aria-label="Resize window diagonally from bottom left"
               />
@@ -887,7 +887,7 @@ export const DraggableResizableModal: React.FC<DraggableResizableModalProps> = (
               <div
                 data-resize-handle="true"
                 onPointerDown={(e) => startResize(e, 'se')}
-                className="absolute bottom-0 right-0 w-6 h-6 cursor-nwse-resize z-50 touch-none flex items-end justify-end p-1 select-none text-slate-400 dark:text-slate-500 hover:text-emerald-500 active:text-emerald-600 transition-colors group"
+                className="absolute bottom-0 right-0 w-5 h-5 cursor-nwse-resize z-50 touch-none flex items-end justify-end p-1 select-none text-slate-400 dark:text-slate-500 hover:text-emerald-500 active:text-emerald-600 transition-colors group"
                 title="Click and drag to resize window"
                 aria-label="Resize window diagonally from bottom right"
               >
