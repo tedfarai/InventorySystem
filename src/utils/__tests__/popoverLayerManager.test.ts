@@ -21,7 +21,7 @@ test('activatePopover closes any previously open popover and places the newly cl
   });
 
   const zTable = activatePopover('table-view-options');
-  assert.equal(zTable, 1000);
+  assert.equal(zTable, 1050);
   assert.equal(tableClosed, 0);
   assert.equal(userClosed, 1);
 
@@ -33,7 +33,7 @@ test('activatePopover closes any previously open popover and places the newly cl
 
   deactivatePopover('header-user-menu');
   assert.equal(getActivePopoverState().id, null);
-  assert.equal(getActivePopoverState().zIndex, 1000);
+  assert.equal(getActivePopoverState().zIndex, 1050);
 
   unsubTable();
   unsubUser();

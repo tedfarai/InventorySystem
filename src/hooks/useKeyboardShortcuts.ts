@@ -66,20 +66,10 @@ export const useKeyboardShortcuts = (actions: ShortcutActions) => {
           case '4':
           case '$':
             e.preventDefault();
-            actions.onTabChange?.('vba');
+            actions.onTabChange?.('styleguide');
             return;
           case '5':
           case '%':
-            e.preventDefault();
-            actions.onTabChange?.('guide');
-            return;
-          case '6':
-          case '^':
-            e.preventDefault();
-            actions.onTabChange?.('styleguide');
-            return;
-          case '7':
-          case '&':
             e.preventDefault();
             actions.onTabChange?.('export');
             return;

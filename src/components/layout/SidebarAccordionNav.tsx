@@ -23,8 +23,6 @@ import {
   LogOut,
   LogIn,
   Crown,
-  Code2,
-  BookOpen,
   FolderOpen,
   Lock,
   LayoutDashboard,
@@ -40,7 +38,7 @@ export type SidebarAction =
   | { type: 'NAVIGATE_SHEET'; sheet: 'Master_Stock' | 'Movement_Log' | 'Adjustment_Hub' | 'Admin_Config' }
   | { type: 'OPEN_TAB'; tab: ProcurementTabType; subMode?: 'single' | 'bulkQueue' | 'bulkGrid' }
   | { type: 'OPEN_MODAL'; modal: 'reorderReport' | 'adjustmentRequests' | 'superiorAdjustmentManager' | 'userManagement' | 'backupRecovery' | 'backupReminders' | 'folderConfig' | 'documentVault' | 'vbaHub' | 'setupGuide' | 'accountDetails' }
-  | { type: 'NAVIGATE_APP_TAB'; appTab: 'simulator' | 'audit' | 'vba' | 'guide' | 'export' | 'dashboard' };
+  | { type: 'NAVIGATE_APP_TAB'; appTab: 'simulator' | 'audit' | 'export' | 'dashboard' };
 
 interface NavSubItemConfig {
   id: string;
@@ -116,7 +114,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
   const handleAction = (action: SidebarAction) => {
     // Determine if the target view is allowed in unauthenticated read-only mode
     const isPublicView =
-      (action.type === 'NAVIGATE_APP_TAB' && (action.appTab === 'dashboard' || action.appTab === 'simulator' || action.appTab === 'guide')) ||
+      (action.type === 'NAVIGATE_APP_TAB' && (action.appTab === 'dashboard' || action.appTab === 'simulator')) ||
       (action.type === 'NAVIGATE_SHEET' && (action.sheet === 'Master_Stock' || action.sheet === 'Movement_Log')) ||
       (action.type === 'OPEN_MODAL' && action.modal === 'backupReminders');
 
@@ -381,20 +379,7 @@ export const SidebarAccordionNav: React.FC<SidebarAccordionNavProps> = ({
           iconColor: 'text-emerald-500',
           action: () => ({ type: 'NAVIGATE_APP_TAB', appTab: 'audit' }),
         },
-        {
-          id: 'app_vba',
-          label: 'VBA Code Hub & Generator',
-          icon: Code2,
-          iconColor: 'text-sky-500',
-          action: () => ({ type: 'NAVIGATE_APP_TAB', appTab: 'vba' }),
-        },
-        {
-          id: 'app_guide',
-          label: 'Setup Guide & Architecture',
-          icon: BookOpen,
-          iconColor: 'text-teal-500',
-          action: () => ({ type: 'NAVIGATE_APP_TAB', appTab: 'guide' }),
-        },
+
       ],
     },
   ];

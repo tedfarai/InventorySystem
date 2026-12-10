@@ -365,16 +365,6 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
                         <span>Electron &amp; SQLite Studio</span>
                         <kbd className="text-[10px] font-mono text-slate-400">Ctrl+2</kbd>
                       </button>
-                      <button
-                        onClick={() => {
-                          setActiveMenu(null);
-                          setActiveTab?.('vba');
-                        }}
-                        className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
-                      >
-                        <span>VBA Code Hub</span>
-                        <kbd className="text-[10px] font-mono text-slate-400">Ctrl+3</kbd>
-                      </button>
                     </div>
 
                     <div className="py-1">
@@ -466,24 +456,14 @@ export const DesktopWindowFrame: React.FC<DesktopWindowFrameProps> = ({
                 {activeMenu === 'help' && (
                   <div className="absolute top-full left-0 mt-1 w-64 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl py-1.5 text-xs text-slate-200 z-50">
                     <button
-                      onClick={() => {
-                        setActiveMenu(null);
-                        setActiveTab?.('guide');
-                      }}
-                      className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
-                    >
-                      <span>Electron Setup &amp; Build Guide</span>
-                      <kbd className="text-[10px] font-mono text-slate-400">F1</kbd>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setActiveMenu(null);
-                        setActiveTab?.('styleguide');
-                      }}
-                      className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
-                    >
-                      <span>Design System &amp; Color Specs</span>
-                    </button>
+                        onClick={() => {
+                          setActiveMenu(null);
+                          setActiveTab?.('styleguide');
+                        }}
+                        className="w-full px-3 py-1.5 text-left hover:bg-teal-600 hover:text-white flex items-center justify-between transition cursor-pointer"
+                      >
+                        <span>Design System &amp; Color Specs</span>
+                      </button>
                     <div className="border-t border-slate-800 my-1"></div>
                     <button
                       onClick={() => {

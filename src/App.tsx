@@ -5,8 +5,6 @@ const ExcelSimulator = lazy(() => import('./components/simulator/ExcelSimulator'
 const AuditLogAnalyticsView = lazy(() => import('./components/audit/AuditLogAnalyticsView').then((module) => ({ default: module.AuditLogAnalyticsView })));
 const ElectronSuiteView = lazy(() => import('./components/electron/ElectronSuiteView').then((module) => ({ default: module.ElectronSuiteView })));
 import { DesktopWindowFrame } from './components/electron/DesktopWindowFrame';
-const VbaCodeHub = lazy(() => import('./components/vba/VbaCodeHub').then((module) => ({ default: module.VbaCodeHub })));
-const SetupGuide = lazy(() => import('./components/guide/SetupGuide').then((module) => ({ default: module.SetupGuide })));
 const ExportCenter = lazy(() => import('./components/export/ExportCenter').then((module) => ({ default: module.ExportCenter })));
 const StyleGuide = lazy(() => import('./components/styleguide/StyleGuide').then((module) => ({ default: module.StyleGuide })));
 const DocumentViewerModal = lazy(() => import('./components/simulator/DocumentViewerModal').then((module) => ({ default: module.DocumentViewerModal })));
@@ -41,7 +39,7 @@ import {
 } from './utils/backupReminders';
 import { asArray } from './utils/arrayUtils';
 
-export type AppTab = 'simulator' | 'audit' | 'electron' | 'vba' | 'guide' | 'export' | 'styleguide' | 'dashboard';
+export type AppTab = 'simulator' | 'audit' | 'electron' | 'export' | 'styleguide' | 'dashboard';
 
 function AppContent() {
   const [activeTab, setActiveTab] = useState<AppTab>('simulator');
@@ -71,12 +69,10 @@ function AppContent() {
       const tabParam = params.get('tab');
       const actionParam = params.get('action');
 
-      if (tabParam && ['simulator', 'audit', 'electron', 'vba', 'guide', 'export', 'styleguide', 'dashboard'].includes(tabParam)) {
+      if (tabParam && ['simulator', 'audit', 'electron', 'export', 'styleguide', 'dashboard'].includes(tabParam)) {
         setActiveTab(tabParam as AppTab);
         if (tabParam === 'dashboard') setActiveSheetTitle('Executive Dashboard');
         else if (tabParam === 'audit') setActiveSheetTitle('Audit Log Analytics');
-        else if (tabParam === 'vba') setActiveSheetTitle('Excel VBA Code Hub');
-        else if (tabParam === 'guide') setActiveSheetTitle('System Setup Guide');
         else if (tabParam === 'export') setActiveSheetTitle('Export & Reporting Center');
       }
 
@@ -335,10 +331,6 @@ function AppContent() {
         setActiveSheetTitle('Master Stock Sheet');
       } else if (action.appTab === 'audit') {
         setActiveSheetTitle('Audit Log Analytics');
-      } else if (action.appTab === 'vba') {
-        setActiveSheetTitle('Excel VBA Code Hub');
-      } else if (action.appTab === 'guide') {
-        setActiveSheetTitle('System Setup Guide');
       } else if (action.appTab === 'export') {
         setActiveSheetTitle('Export & Reporting Center');
       }
@@ -377,10 +369,6 @@ function AppContent() {
         setIsBackupRemindersModalOpen(true);
       } else if (action.modal === 'documentVault') {
         setIsVaultModalOpen(true);
-      } else if (action.modal === 'vbaHub') {
-        setActiveTab('vba');
-      } else if (action.modal === 'setupGuide') {
-        setActiveTab('guide');
       } else {
         setActiveTab('simulator');
         setExternalSimulatorAction(action);
@@ -877,10 +865,6 @@ function AppContent() {
               departments={departments}
             />
           )}
-
-          {activeTab === 'vba' && <VbaCodeHub />}
-
-          {activeTab === 'guide' && <SetupGuide />}
 
           {activeTab === 'styleguide' && (
             <StyleGuide theme={theme} onToggleTheme={handleToggleTheme} />

@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import {
   LayoutGrid,
-  Code2,
-  BookOpen,
   Download,
   RotateCcw,
   ShieldCheck,
@@ -21,7 +19,7 @@ import { OfflineStatusBadge } from './pwa/OfflineStatusBadge';
 import { MultiUserPresenceBar } from './collaboration/MultiUserPresenceBar';
 import { UserPresence, CollaborativeEvent, CloudSyncStatus } from '../types';
 
-export type AppTab = 'simulator' | 'audit' | 'electron' | 'vba' | 'guide' | 'export' | 'styleguide' | 'dashboard';
+export type AppTab = 'simulator' | 'audit' | 'electron' | 'export' | 'styleguide' | 'dashboard';
 
 interface NavbarProps {
   activeTab: AppTab;
@@ -75,8 +73,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     { tab: 'simulator', label: 'Simulator', icon: LayoutGrid },
     { tab: 'audit', label: 'Audit & Analytics', icon: Activity },
     { tab: 'electron', label: 'Electron Suite', icon: Cpu },
-    { tab: 'vba', label: 'VBA Code Hub', icon: Code2 },
-    { tab: 'guide', label: 'Setup Guide', icon: BookOpen },
     { tab: 'styleguide', label: 'UI Style Guide', icon: Palette },
     { tab: 'export', label: 'Export', icon: Download },
   ];
