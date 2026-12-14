@@ -366,6 +366,7 @@ export async function enqueueSyncDocument(document: SyncDocument): Promise<strin
   await tx.objectStore('large_documents').put(document);
   await tx.objectStore('sync_queue').put(syncDocument);
   await tx.done;
+  void tryRegisterBackgroundSync();
   return syncDocument.sync_id;
 }
 

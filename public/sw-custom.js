@@ -2,51 +2,36 @@
  * ===============================================================================
  * PARAMOUNT EXPORTS INVENTORY — PWA BACKGROUND & NOTIFICATION WORKER EXTENSION
  * Imported by Workbox Service Worker to provide Background Sync, Periodic Sync,
- * Push Notification handling, Notification Click navigation, and offline queue drain.
+ * Push Notification handling, and Notification Click navigation.
  * ===============================================================================
  */
 
-const DB_NAME = 'ProcureSim_Offline_DB_v3';
-
-function openIndexedDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-
 async function notifyAllClients(message) {
   const clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (clientsList.length === 0) {
+    throw new Error('No open app window is available to sync queued documents.');
+  }
+
   for (const client of clientsList) {
     client.postMessage(message);
   }
 }
 
-async function replayPersistentSyncQueue() {
-  try {
-    const db = await openIndexedDB();
-    if (db.objectStoreNames.contains('sync_queue')) {
-      const tx = db.transaction('sync_queue', 'readwrite');
-      tx.objectStore('sync_queue').clear();
-    }
-  } catch {
-    // Cloud Firestore IndexedDB persistent local cache manages offline mutation replay natively.
-  }
+async function requestClientSync() {
   await notifyAllClients({ type: 'SW_SYNC_TRIGGER', timestamp: Date.now(), tag: 'sync-documents' });
 }
 
 // Background Sync Event Listener
 self.addEventListener('sync', (event) => {
   if (event.tag === 'sync-documents' || event.tag === 'sync-transactions') {
-    event.waitUntil(replayPersistentSyncQueue());
+    event.waitUntil(requestClientSync());
   }
 });
 
 // Periodic Background Sync Event Listener
 self.addEventListener('periodicsync', (event) => {
   if (event.tag === 'sync-documents' || event.tag === 'check-stock-sync') {
-    event.waitUntil(replayPersistentSyncQueue());
+    event.waitUntil(requestClientSync());
   }
 });
 
@@ -111,6 +96,6 @@ self.addEventListener('notificationclick', (event) => {
 // Custom message channel
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'FORCE_SYNC_DRAIN') {
-    event.waitUntil(replayPersistentSyncQueue());
+    event.waitUntil(requestClientSync());
   }
 });

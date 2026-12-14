@@ -4,7 +4,7 @@ import App from './App.tsx';
 import './index.css';
 import { registerSW } from 'virtual:pwa-register';
 
-registerSW({
+const updateSW = registerSW({
   immediate: true,
   onNeedRefresh() {
     window.dispatchEvent(new CustomEvent('pwa-update-available'));
@@ -18,6 +18,10 @@ registerSW({
   onRegisterError(error) {
     console.warn('[PWA] Service worker registration failed:', error);
   },
+});
+
+window.addEventListener('pwa-activate-update', () => {
+  void updateSW(true);
 });
 
 createRoot(document.getElementById('root')!).render(

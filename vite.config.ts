@@ -35,7 +35,7 @@ export default defineConfig(() => ({
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: [
         'pwa-192x192.png',
         'pwa-512x512.png',
@@ -116,8 +116,8 @@ export default defineConfig(() => ({
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         importScripts: ['sw-custom.js'],
         navigateFallback: '/index.html',
-        skipWaiting: true,
-        clientsClaim: true,
+        skipWaiting: false,
+        clientsClaim: false,
         cleanupOutdatedCaches: true,
       },
     }),

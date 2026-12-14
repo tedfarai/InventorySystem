@@ -65,7 +65,15 @@ function AppContent() {
   );
 
   const { showToast, removeToast } = useToast();
-  const { isInstallable, isInstalled, isOffline, isUpdateAvailable, triggerInstall, updateApp } = usePwaInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isOffline,
+    isUpdateAvailable,
+    triggerInstall,
+    updateApp,
+    dismissUpdate,
+  } = usePwaInstall();
 
   // URL Query Param Routing (for PWA shortcuts e.g. /?tab=audit or /?tab=simulator&action=delivery)
   useEffect(() => {
@@ -686,18 +694,28 @@ function AppContent() {
 
         {/* PWA Update Toast Pill */}
         {isUpdateAvailable && (
-          <div className="bg-emerald-600 text-white px-4 py-2 flex items-center justify-between shadow-md text-xs font-semibold">
+          <div role="status" aria-live="polite" className="bg-emerald-600 text-white px-4 py-2 flex items-center justify-between shadow-md text-xs font-semibold">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-200" />
-              <span>A newer version of Paramount Inventory is available.</span>
+              <span>Update available. Refresh to get the latest version.</span>
             </div>
-            <button
-              onClick={updateApp}
-              className="flex items-center gap-1 bg-white text-emerald-900 px-2.5 py-1 rounded font-bold hover:bg-emerald-50 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Update Now</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={updateApp}
+                className="flex items-center gap-1 bg-white text-emerald-900 px-2.5 py-1 rounded font-bold hover:bg-emerald-50 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Update Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={dismissUpdate}
+                className="px-2.5 py-1 rounded border border-emerald-200 text-white font-semibold hover:bg-emerald-700"
+              >
+                Later
+              </button>
+            </div>
           </div>
         )}
 
