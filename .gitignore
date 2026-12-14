@@ -12,3 +12,4 @@ coverage/
 *.db
 *firebase-adminsdk*.json
 firebase-applet-config.json
+.firebase/

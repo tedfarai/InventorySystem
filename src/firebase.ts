@@ -1,4 +1,5 @@
 import { initializeApp, getApps, getApp, deleteApp, type FirebaseApp } from 'firebase/app';
+import { getAnalytics, isSupported as isAnalyticsSupported, type Analytics } from 'firebase/analytics';
 import { getAuth, type Auth } from 'firebase/auth';
 import {
   initializeFirestore,
@@ -17,9 +18,10 @@ export const firebaseConfig = {
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
   appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
 };
 
-const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID || undefined;
+const databaseId = import.meta.env.VITE_FIREBASE_DATABASE_ID?.trim() || undefined;
 
 export const isFirebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.projectId && firebaseConfig.appId
@@ -45,6 +47,19 @@ function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
 }
 
 export const db: Firestore = createFirestoreInstance(app);
+
+export let analytics: Analytics | null = null;
+
+export const analyticsReady: Promise<Analytics | null> =
+  typeof window !== 'undefined' && isFirebaseConfigured && Boolean(firebaseConfig.measurementId)
+    ? isAnalyticsSupported()
+        .then((supported) => {
+          if (!supported) return null;
+          analytics = getAnalytics(app);
+          return analytics;
+        })
+        .catch(() => null)
+    : Promise.resolve(null);
 
 /**
  * Secondary Firebase App instance used strictly by Superior Admin when provisioning

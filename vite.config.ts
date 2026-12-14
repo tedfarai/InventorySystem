@@ -22,6 +22,7 @@ function loadLocalFirebaseEnvFallback(): Record<string, string> {
     if (parsed.storageBucket) map['import.meta.env.VITE_FIREBASE_STORAGE_BUCKET'] = JSON.stringify(parsed.storageBucket);
     if (parsed.messagingSenderId) map['import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID'] = JSON.stringify(parsed.messagingSenderId);
     if (parsed.appId) map['import.meta.env.VITE_FIREBASE_APP_ID'] = JSON.stringify(parsed.appId);
+    if (parsed.measurementId) map['import.meta.env.VITE_FIREBASE_MEASUREMENT_ID'] = JSON.stringify(parsed.measurementId);
     if (parsed.firestoreDatabaseId) map['import.meta.env.VITE_FIREBASE_DATABASE_ID'] = JSON.stringify(parsed.firestoreDatabaseId);
     return map;
   } catch {
@@ -132,7 +133,7 @@ export default defineConfig(() => ({
           'vendor-icons': ['lucide-react'],
           'vendor-pdf': ['jspdf', 'pdfjs-dist'],
           'vendor-motion': ['motion'],
-          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/analytics'],
           'vendor-db': ['idb'],
         },
       },
