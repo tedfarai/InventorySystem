@@ -6,6 +6,8 @@ import {
   getFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  clearIndexedDbPersistence,
+  terminate,
   doc,
   getDocFromServer,
   type Firestore,
@@ -47,6 +49,11 @@ function createFirestoreInstance(firebaseApp: FirebaseApp): Firestore {
 }
 
 export const db: Firestore = createFirestoreInstance(app);
+
+export async function clearFirestorePersistence(): Promise<void> {
+  await terminate(db);
+  await clearIndexedDbPersistence(db);
+}
 
 export let analytics: Analytics | null = null;
 

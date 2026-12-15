@@ -29,7 +29,7 @@
   - Covers `firestore.rules` invariants, `RealtimeSyncService` unauthenticated guard & offline drain retry/discard logic (`realtimeSyncAuth.test.ts`, `syncProgress.test.ts`), RBAC permissions (`ADM001` & `userPermissions.test.ts`), PDF voucher safeguards, demand prediction, and CSV/Excel stock import validation.
 
 ### 3. Codebase Hygiene, Typecheck & Production Build
-- Repository grep checks confirmed zero `.sqlite`/`.wasm`/`sql.js`/`better-sqlite3`/`sqlite3`/`window.confirm`/`alert()` remnants in `src/`, `electron/`, `server.ts`, or `*.md`, and zero hardcoded API keys or service-account credentials in tracked files.
+- Repository grep checks confirmed zero `.sqlite`/`.wasm`/`sql.js`/`better-sqlite3`/`sqlite3`/`window.confirm`/`alert()` remnants in `src/`, `server.ts`, or `*.md`, and zero hardcoded API keys or service-account credentials in tracked files.
 - Co-executed `npm run lint` (`tsc --noEmit`) and production Vite PWA build (`npm run build`): both succeeded with exit code `0`.
 
 ### 4. Live Server & Endpoint Authorization Verification (Port 3000)

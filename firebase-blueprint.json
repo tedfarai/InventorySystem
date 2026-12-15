@@ -39,6 +39,7 @@
         "lastSupplier": { "type": "string", "maxLength": 160 },
         "lastReceivedDate": { "type": "string", "maxLength": 64 },
         "description": { "type": "string", "maxLength": 500 },
+        "lastMovementId": { "type": "string", "maxLength": 128 },
         "version": { "type": "integer" },
         "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
         "updatedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
