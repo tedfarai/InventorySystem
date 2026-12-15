@@ -61,15 +61,10 @@ export const useKeyboardShortcuts = (actions: ShortcutActions) => {
           case '3':
           case '#':
             e.preventDefault();
-            actions.onTabChange?.('electron');
+            actions.onTabChange?.('styleguide');
             return;
           case '4':
           case '$':
-            e.preventDefault();
-            actions.onTabChange?.('styleguide');
-            return;
-          case '5':
-          case '%':
             e.preventDefault();
             actions.onTabChange?.('export');
             return;

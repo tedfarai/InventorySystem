@@ -53,7 +53,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
         { keys: [`${modKey}`, 'B'], label: 'Open Backup & Recovery Manager', icon: Database },
         { keys: [`${modKey}`, 'U'], label: 'User Sign-in / Access Controller', icon: Users },
         { keys: [`${modKey}`, 'Shift', 'A'], label: 'Superior Admin Authorization Hub', icon: Shield },
-        { keys: [`${modKey}`, 'Shift', '1..7'], label: 'Switch Views (Simulator, Audit, Electron, etc.)', icon: Command },
+        { keys: [`${modKey}`, 'Shift', '1..4'], label: 'Switch Views (Simulator, Audit, Style Guide, Export)', icon: Command },
       ],
     },
   ];

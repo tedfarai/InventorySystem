@@ -305,6 +305,31 @@ export async function syncAllToIndexedDB(payload: Partial<FullProcurementPayload
   }
 }
 
+export async function clearAllOfflineData(): Promise<void> {
+  const db = await getOfflineDB();
+  const stores = [
+    'master_stock',
+    'movement_logs',
+    'admin_users',
+    'departments',
+    'managers',
+    'issued_documents',
+    'received_documents',
+    'adjustment_documents',
+    'adjustment_requests',
+    'backups',
+    'mutation_queue',
+    'large_documents',
+    'sync_queue',
+    'settings',
+  ] as const;
+  const tx = db.transaction(stores, 'readwrite');
+  for (const store of stores) {
+    tx.objectStore(store).clear();
+  }
+  await tx.done;
+}
+
 // =============================================================================
 // OFFLINE MUTATION QUEUE & PWA BACKGROUND SYNC MANAGEMENT
 // =============================================================================

@@ -98,12 +98,8 @@ export async function deleteBinary(key: string): Promise<void> {
  * Clear all binary data
  */
 export async function clearBinaryStore(): Promise<void> {
-  try {
-    const db = await getBinaryStoreDB();
-    await db.clear(STORE_NAME);
-  } catch (err) {
-    console.error('[IndexedDB Storage] Error clearing store:', err);
-  }
+  const db = await getBinaryStoreDB();
+  await db.clear(STORE_NAME);
 }
 
 /**

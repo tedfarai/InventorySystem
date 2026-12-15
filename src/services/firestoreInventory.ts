@@ -22,6 +22,7 @@ import {
   serverTimestamp,
   setDoc,
   Timestamp,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -589,6 +590,14 @@ export async function seedInitialCatalogIfEmpty(uid: string): Promise<void> {
     }
     for (const log of INITIAL_LOGS) {
       const id = sanitizeDocId(log.id);
+      const quantityChange = log.Type === 'ISSUE' ? -Math.abs(log.Qty) : log.Qty;
+      const previousQty =
+        log.PreviousQty ??
+        (log.Type === 'ISSUE'
+          ? Math.abs(log.Qty)
+          : log.Type === 'ADJUSTMENT' && log.Qty < 0
+            ? Math.abs(log.Qty)
+            : 0);
       batch.set(
         doc(db, 'stock_movements', id),
         buildMovementDocPayload({
@@ -596,9 +605,9 @@ export async function seedInitialCatalogIfEmpty(uid: string): Promise<void> {
           productId: log.ItemID,
           itemName: log.ItemName,
           type: log.Type,
-          quantityChange: log.Type === 'ISSUE' ? -Math.abs(log.Qty) : log.Qty,
-          previousQty: log.PreviousQty ?? 0,
-          newQty: log.NewQty ?? Math.max(0, log.Qty),
+          quantityChange,
+          previousQty,
+          newQty: log.NewQty ?? Math.max(0, previousQty + quantityChange),
           reason: log.DeptName || 'Initial Inventory Seed',
           uid,
           clientTimestamp: log.Timestamp,
@@ -774,18 +783,27 @@ export function subscribeToInventoryCollections(
     }
   );
 
-  listen(
-    query(collection(db, 'adjustment_requests'), orderBy('updatedAt', 'desc'), limit(200)),
-    'adjustment_requests',
-    (rows) => {
+  const requesterUid = auth.currentUser?.uid;
+  const adjustmentRequestsQuery = isSuperiorAdmin
+    ? query(collection(db, 'adjustment_requests'), orderBy('updatedAt', 'desc'), limit(200))
+    : requesterUid
+      ? query(
+          collection(db, 'adjustment_requests'),
+          where('requesterUid', '==', requesterUid),
+          limit(200)
+        )
+      : null;
+
+  if (adjustmentRequestsQuery) {
+    listen(adjustmentRequestsQuery, 'adjustment_requests', (rows) => {
       callbacks.onAdjustmentRequests(
         rows.map((r) => ({
           ...(r.data as unknown as StockAdjustmentRequest),
           id: String(r.data.id || r.id),
         }))
       );
-    }
-  );
+    });
+  }
 
   if (isSuperiorAdmin) {
     listen(query(collection(db, 'users'), limit(200)), 'users', (rows) => {
@@ -828,6 +846,9 @@ export async function saveProductDoc(item: StockItem): Promise<void> {
       const snap = await tx.get(productRef);
       const existingCreatedBy = snap.exists() ? String(snap.data().createdBy || uid) : uid;
       const payload = stockItemToProductDoc(item, uid, existingCreatedBy);
+      if (snap.exists() && typeof snap.data().lastMovementId === 'string') {
+        payload.lastMovementId = snap.data().lastMovementId;
+      }
       if (!snap.exists()) {
         payload.createdAt = serverTimestamp();
       }
@@ -913,6 +934,7 @@ export async function executeDeliveryTransaction(params: {
             unitPrice,
             currency,
             version: Number(currentData.version ?? 0) + 1,
+            ...(log ? { lastMovementId: sanitizeDocId(log.id) } : {}),
             updatedBy: uid,
             updatedAt: serverTimestamp(),
           })
@@ -1002,6 +1024,7 @@ export async function executeIssueTransaction(params: {
         tx.update(snap.ref, {
           quantity: newQty,
           version: Number(currentData.version ?? 0) + 1,
+          ...(log ? { lastMovementId: sanitizeDocId(log.id) } : {}),
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });
@@ -1099,6 +1122,7 @@ export async function executeAdjustmentTransaction(params: {
         tx.update(snap.ref, {
           quantity: newQty,
           version: Number(currentData.version ?? 0) + 1,
+          ...(log ? { lastMovementId: sanitizeDocId(log.id) } : {}),
           updatedBy: uid,
           updatedAt: serverTimestamp(),
         });

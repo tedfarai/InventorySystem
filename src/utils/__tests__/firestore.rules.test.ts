@@ -59,3 +59,29 @@ test('Every blueprint collection has an explicit match block in firestore.rules'
     );
   }
 });
+
+test('Core inventory writes are restricted to active inventory roles', () => {
+  const productsBlock = rulesContent.match(/match\s+\/products\/\{productId\}\s*\{[\s\S]*?\n\s{4}\}/)?.[0] ?? '';
+  const movementsBlock = rulesContent.match(/match\s+\/stock_movements\/\{movementId\}\s*\{[\s\S]*?\n\s{4}\}/)?.[0] ?? '';
+  const departmentsBlock = rulesContent.match(/match\s+\/departments\/\{deptId\}\s*\{[\s\S]*?\n\s{4}\}/)?.[0] ?? '';
+  const managersBlock = rulesContent.match(/match\s+\/managers\/\{managerId\}\s*\{[\s\S]*?\n\s{4}\}/)?.[0] ?? '';
+
+  assert.match(rulesContent, /function\s+isActiveUser\(\)/);
+  assert.match(rulesContent, /function\s+hasInventoryPermission\(permission\)/);
+  assert.match(productsBlock, /allow\s+create:\s*if\s+hasInventoryPermission\('createStockItems'\)/);
+  assert.match(productsBlock, /hasInventoryPermission\('editStockItems'\)/);
+  assert.match(productsBlock, /hasLinkedMovement\(productId\)/);
+  assert.match(movementsBlock, /hasLinkedProductUpdate\(incoming\(\)\)/);
+  assert.match(movementsBlock, /hasInventoryPermission\('receiveStock'\)/);
+  assert.match(movementsBlock, /hasInventoryPermission\('issueStock'\)/);
+  assert.match(departmentsBlock, /allow\s+create,\s*update:\s*if\s+isSuperiorAdmin\(\)/);
+  assert.match(managersBlock, /allow\s+create,\s*update:\s*if\s+isSuperiorAdmin\(\)/);
+  assert.doesNotMatch(productsBlock, /allow\s+(create|update):\s*if\s+isSignedIn\(\)/);
+});
+
+test('Adjustment requests are scoped to their requester outside the admin role', () => {
+  const requestsBlock = rulesContent.match(/match\s+\/adjustment_requests\/\{requestId\}\s*\{[\s\S]*?\n\s{4}\}/)?.[0] ?? '';
+
+  assert.match(requestsBlock, /allow\s+get:\s*if\s+isActiveUser\(\)[\s\S]*?isSuperiorAdmin\(\)\s*\|\|\s*existing\(\)\.requesterUid\s*==\s*request\.auth\.uid/);
+  assert.match(requestsBlock, /allow\s+list:\s*if\s+isActiveUser\(\)[\s\S]*?isSuperiorAdmin\(\)\s*\|\|\s*existing\(\)\.requesterUid\s*==\s*request\.auth\.uid/);
+});

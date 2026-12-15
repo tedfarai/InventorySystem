@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rateLimit } from 'express-rate-limit';
 import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -218,7 +219,9 @@ async function resolveFirebaseApiKey(): Promise<string> {
   return '';
 }
 
-async function verifyFirebaseIdToken(req: Request): Promise<{ uid: string; email?: string } | null> {
+async function verifyFirebaseIdToken(
+  req: Request
+): Promise<{ uid: string; email?: string; idToken: string } | null> {
   const authHeader = req.headers.authorization;
   if (typeof authHeader !== 'string' || !authHeader.toLowerCase().startsWith('bearer ')) {
     return null;
@@ -248,7 +251,34 @@ async function verifyFirebaseIdToken(req: Request): Promise<{ uid: string; email
     };
     const userRecord = Array.isArray(payload.users) ? payload.users[0] : undefined;
     if (!userRecord?.localId || userRecord.disabled) return null;
-    return { uid: userRecord.localId, email: userRecord.email };
+
+    const projectId = (
+      process.env.VITE_FIREBASE_PROJECT_ID ||
+      process.env.GCLOUD_PROJECT ||
+      process.env.GOOGLE_CLOUD_PROJECT ||
+      ''
+    ).trim();
+    if (!projectId) return null;
+
+    const databaseId = (process.env.VITE_FIREBASE_DATABASE_ID || '(default)').trim();
+    const profileUrl = [
+      'https://firestore.googleapis.com/v1/projects',
+      encodeURIComponent(projectId),
+      'databases',
+      encodeURIComponent(databaseId),
+      'documents/users',
+      encodeURIComponent(userRecord.localId),
+    ].join('/');
+    const profileResponse = await fetch(profileUrl, {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    if (!profileResponse.ok) return null;
+    const profile = (await profileResponse.json()) as {
+      fields?: { active?: { booleanValue?: boolean } };
+    };
+    if (profile.fields?.active?.booleanValue !== true) return null;
+
+    return { uid: userRecord.localId, email: userRecord.email, idToken };
   } catch {
     return null;
   }
@@ -263,6 +293,16 @@ async function startServer() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     next();
   });
+  app.use(
+    ['/api/ai', '/api/ai-insights'],
+    rateLimit({
+      windowMs: 60 * 1000,
+      limit: 10,
+      standardHeaders: 'draft-8',
+      legacyHeaders: false,
+      message: { error: 'Too many AI requests. Please wait before trying again.' },
+    })
+  );
 
   const requireFirebaseUser = async (
     req: Request,
@@ -273,7 +313,7 @@ async function startServer() {
       res.status(401).json({ error: 'Firebase authentication required.' });
       return null;
     }
-    return verified;
+    return { uid: verified.uid, email: verified.email };
   };
 
   const normalizeHost = (rawHost: string, isHttps: boolean): string => {
