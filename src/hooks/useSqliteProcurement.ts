@@ -41,7 +41,7 @@ import {
 } from '../data/initialData';
 import { realtimeSyncService } from '../db/realtimeSyncService';
 import { getExchangeRate, normalizePriceAndValue } from '../utils/currencyUtils';
-import { clearAllOfflineData, loadInitialFromIndexedDB, syncAllToIndexedDB } from '../db/offlineStorage';
+import { clearUserSessionResidue, loadInitialFromIndexedDB, syncAllToIndexedDB } from '../db/offlineStorage';
 import { IDLE_SYNC_PROGRESS } from '../utils/syncProgress';
 import { hasPermission } from '../utils/userPermissions';
 import { searchStockItems, type StockStatusFilter } from '../utils/searchEngine';
@@ -181,7 +181,7 @@ export function useSqliteProcurement() {
     setDbError(null);
     setIsDataLoading(false);
 
-    await clearAllOfflineData();
+    await clearUserSessionResidue();
   }, []);
 
   // Real-time Firebase Auth & Firestore Collection Subscription Lifecycle
@@ -242,10 +242,10 @@ export function useSqliteProcurement() {
           setActiveTimedWindow(null);
           if (!logoutCleanupRequestedRef.current) {
             try {
-              await clearAllOfflineData();
+              await clearUserSessionResidue();
             } catch (error) {
-              console.error('[Logout] Unable to clear local inventory storage:', error);
-              setDbError('Local inventory storage could not be cleared after sign-out.');
+              console.error('[Logout] Unable to clear local user residue:', error);
+              setDbError('Local user residue could not be cleared after sign-out.');
             }
           }
         } else {

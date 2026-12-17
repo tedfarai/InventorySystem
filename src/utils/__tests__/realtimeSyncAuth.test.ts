@@ -1,5 +1,7 @@
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   InventoryState,
   RealtimeSyncService,
@@ -8,6 +10,26 @@ import {
 } from '../../db/realtimeSyncService';
 
 const originalNavigator = globalThis.navigator;
+
+describe('Logout cache isolation', () => {
+  it('clears user residue without deleting the shared master inventory cache', () => {
+    const hookPath = path.resolve(process.cwd(), 'src/hooks/useSqliteProcurement.ts');
+    const storagePath = path.resolve(process.cwd(), 'src/db/offlineStorage.ts');
+    const hookSource = fs.readFileSync(hookPath, 'utf-8');
+    const storageSource = fs.readFileSync(storagePath, 'utf-8');
+
+    assert.doesNotMatch(hookSource, /clearAllOfflineData\s*\(/);
+    assert.match(hookSource, /clearUserSessionResidue\s*\(\)/);
+    assert.match(storageSource, /USER_SESSION_RESIDUE_STORES\s*=/);
+    const residueBlock = storageSource.match(
+      /export const USER_SESSION_RESIDUE_STORES[\s\S]*?await tx\.done;\n}/
+    )?.[0] ?? '';
+    assert.doesNotMatch(
+      residueBlock,
+      /['"]master_stock['"]/
+    );
+  });
+});
 
 function createEmptyInventoryState(): InventoryState {
   return {

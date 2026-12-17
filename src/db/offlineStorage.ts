@@ -330,6 +330,22 @@ export async function clearAllOfflineData(): Promise<void> {
   await tx.done;
 }
 
+export const USER_SESSION_RESIDUE_STORES = [
+  'admin_users',
+  'settings',
+  'large_documents',
+  'sync_queue',
+] as const;
+
+export async function clearUserSessionResidue(): Promise<void> {
+  const db = await getOfflineDB();
+  const tx = db.transaction(USER_SESSION_RESIDUE_STORES as any, 'readwrite');
+  for (const store of USER_SESSION_RESIDUE_STORES) {
+    tx.objectStore(store).clear();
+  }
+  await tx.done;
+}
+
 // =============================================================================
 // OFFLINE MUTATION QUEUE & PWA BACKGROUND SYNC MANAGEMENT
 // =============================================================================

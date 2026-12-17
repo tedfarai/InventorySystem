@@ -14,6 +14,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -553,11 +554,14 @@ export async function seedInitialCatalogIfEmpty(uid: string): Promise<void> {
   const seedSentinelRef = doc(db, 'settings', 'catalog_seeded_v1');
   try {
     const sentinelSnap = await getDoc(seedSentinelRef);
-    if (sentinelSnap.exists()) return;
+    const existingProductsSnap = await getDocs(query(collection(db, 'products'), limit(500)));
+    if (sentinelSnap.exists() && !existingProductsSnap.empty) return;
+    const existingProductIds = new Set(existingProductsSnap.docs.map((productDoc) => productDoc.id));
 
     const batch = writeBatch(db);
     for (const item of INITIAL_STOCK) {
       const id = sanitizeDocId(item.ItemID);
+      if (existingProductIds.has(id)) continue;
       batch.set(doc(db, 'products', id), stockItemToProductDoc(item, uid, uid));
     }
     for (const dept of INITIAL_DEPARTMENTS) {

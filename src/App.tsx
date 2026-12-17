@@ -33,7 +33,6 @@ import {
   signInFirebaseUser,
   signOutFirebaseUser,
 } from './services/firestoreInventory';
-import { clearFirestorePersistence } from './firebase';
 import { clearBinaryStore } from './db/indexedDbStorage';
 import { realtimeSyncService } from './db/realtimeSyncService';
 import {
@@ -309,11 +308,8 @@ function AppContent() {
     const cleanupResults = await Promise.allSettled([
       offlineDataCleanup,
       clearBinaryStore(),
-      clearFirestorePersistence(),
       cacheCleanup,
       signOutFirebaseUser(),
-      Promise.resolve().then(() => localStorage.clear()),
-      Promise.resolve().then(() => sessionStorage.clear()),
     ]);
     const cleanupErrors = cleanupResults
       .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
