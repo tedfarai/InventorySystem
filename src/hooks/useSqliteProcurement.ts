@@ -41,7 +41,7 @@ import {
 } from '../data/initialData';
 import { realtimeSyncService } from '../db/realtimeSyncService';
 import { getExchangeRate, normalizePriceAndValue } from '../utils/currencyUtils';
-import { loadInitialFromIndexedDB, syncAllToIndexedDB } from '../db/offlineStorage';
+import { clearAllOfflineData, loadInitialFromIndexedDB, syncAllToIndexedDB } from '../db/offlineStorage';
 import { IDLE_SYNC_PROGRESS } from '../utils/syncProgress';
 import { hasPermission } from '../utils/userPermissions';
 import { searchStockItems, type StockStatusFilter } from '../utils/searchEngine';
@@ -152,10 +152,41 @@ export function useSqliteProcurement() {
     setIsDataLoading(false);
   }, [loadLocalReadOnlyFallback]);
 
+  const collectionUnsubscribeRef = useRef<(() => void) | null>(null);
+  const logoutCleanupRequestedRef = useRef(false);
+  const hadAuthenticatedSessionRef = useRef(false);
+
+  const clearUserDataForLogout = useCallback(async () => {
+    logoutCleanupRequestedRef.current = true;
+    collectionUnsubscribeRef.current?.();
+    collectionUnsubscribeRef.current = null;
+    realtimeSyncService.setAuthenticated(false);
+    realtimeSyncService.cleanup();
+
+    setStockItems([]);
+    setMovementLogs([]);
+    setAdmins([]);
+    setDepartments([]);
+    setManagers([]);
+    setIssuedDocs([]);
+    setReceivedDocs([]);
+    setAdjustmentDocs([]);
+    setAdjustmentRequests([]);
+    setBackups([]);
+    setPendingMutations([]);
+    setActivePresences([]);
+    setLiveCollabEvents([]);
+    setCurrentUser(null);
+    setActiveTimedWindow(null);
+    setDbError(null);
+    setIsDataLoading(false);
+
+    await clearAllOfflineData();
+  }, []);
+
   // Real-time Firebase Auth & Firestore Collection Subscription Lifecycle
   useEffect(() => {
     let mounted = true;
-    let unsubCollections: (() => void) | null = null;
 
     const handleOnline = () => setSyncStatus('CONNECTED');
     const handleOffline = () => setSyncStatus('OFFLINE');
@@ -184,18 +215,42 @@ export function useSqliteProcurement() {
     });
 
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      if (unsubCollections) {
-        unsubCollections();
-        unsubCollections = null;
+      if (collectionUnsubscribeRef.current) {
+        collectionUnsubscribeRef.current();
+        collectionUnsubscribeRef.current = null;
       }
 
       if (!mounted) return;
 
       if (!fbUser) {
+        const clearPreviousSession = logoutCleanupRequestedRef.current || hadAuthenticatedSessionRef.current;
+        hadAuthenticatedSessionRef.current = false;
         setCurrentUser(null);
         setNeedsInitialSetup(false);
         realtimeSyncService.setAuthenticated(false);
-        await loadLocalReadOnlyFallback();
+        if (clearPreviousSession) {
+          setStockItems([]);
+          setMovementLogs([]);
+          setAdmins([]);
+          setDepartments([]);
+          setManagers([]);
+          setIssuedDocs([]);
+          setReceivedDocs([]);
+          setAdjustmentDocs([]);
+          setAdjustmentRequests([]);
+          setBackups([]);
+          setActiveTimedWindow(null);
+          if (!logoutCleanupRequestedRef.current) {
+            try {
+              await clearAllOfflineData();
+            } catch (error) {
+              console.error('[Logout] Unable to clear local inventory storage:', error);
+              setDbError('Local inventory storage could not be cleared after sign-out.');
+            }
+          }
+        } else {
+          await loadLocalReadOnlyFallback();
+        }
         if (mounted) {
           setIsDbReady(true);
           setIsDataLoading(false);
@@ -205,6 +260,7 @@ export function useSqliteProcurement() {
       }
 
       setIsDataLoading(true);
+      hadAuthenticatedSessionRef.current = true;
       setSyncStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'OFFLINE' : 'SYNCING');
 
       try {
@@ -233,7 +289,7 @@ export function useSqliteProcurement() {
           setBackups([]);
         }
 
-        unsubCollections = subscribeToInventoryCollections(isSuperiorAdmin, {
+        collectionUnsubscribeRef.current = subscribeToInventoryCollections(isSuperiorAdmin, {
           onStockItems: (items) => {
             if (!mounted) return;
             setStockItems(items);
@@ -313,7 +369,8 @@ export function useSqliteProcurement() {
     return () => {
       mounted = false;
       unsubAuth();
-      if (unsubCollections) unsubCollections();
+      collectionUnsubscribeRef.current?.();
+      collectionUnsubscribeRef.current = null;
       if (typeof window !== 'undefined') {
         window.removeEventListener('online', handleOnline);
         window.removeEventListener('offline', handleOffline);
@@ -1525,6 +1582,7 @@ export function useSqliteProcurement() {
     retryFailedMutation,
     discardFailedMutation,
     dismissSyncProgress,
+    clearUserDataForLogout,
     broadcastCollabEvent,
     handleResetData,
     handleCreateBackup,

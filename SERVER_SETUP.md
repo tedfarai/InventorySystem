@@ -13,7 +13,8 @@ Configure all public client `VITE_FIREBASE_*` variables in `.env` locally (never
 - `VITE_FIREBASE_STORAGE_BUCKET`
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
-- `VITE_FIREBASE_DATABASE_ID`
+- `VITE_FIREBASE_MEASUREMENT_ID`
+- `VITE_FIREBASE_DATABASE_ID` (`ai-studio-inventorysystem-e4953939-c02e-42f3-bd45-f12b44178682`, or leave empty for `(default)`)
 
 Server-only secrets (kept out of `VITE_*`):
 - `GEMINI_API_KEY`: Used exclusively inside `server.ts` on authenticated `POST /api/ai-insights` and `POST /api/ai/category-reorder-forecast` routes protected by Firebase ID token verification (`Authorization: Bearer <idToken>`).

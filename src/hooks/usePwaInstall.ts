@@ -8,6 +8,7 @@ export interface PwaInstallState {
   isUpdateAvailable: boolean;
   triggerInstall: () => Promise<boolean>;
   updateApp: () => void;
+  dismissUpdate: () => void;
 }
 
 export function usePwaInstall(): PwaInstallState {
@@ -48,11 +49,19 @@ export function usePwaInstall(): PwaInstallState {
       void drainSyncQueue();
     };
     const handleOffline = () => setIsOffline(true);
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'SW_SYNC_TRIGGER') {
+        void drainSyncQueue();
+      }
+    };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('appinstalled', handleAppInstalled);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleServiceWorkerMessage);
+    }
 
     // Listen for display-mode media query change (standalone or window-controls-overlay)
     const mediaQueryStandalone = window.matchMedia('(display-mode: standalone)');
@@ -76,12 +85,16 @@ export function usePwaInstall(): PwaInstallState {
     };
     window.addEventListener('pwa-update-available', handleSwUpdate);
     registerBackgroundSync();
+    void drainSyncQueue();
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleServiceWorkerMessage);
+      }
       if (mediaQueryStandalone.removeEventListener) {
         mediaQueryStandalone.removeEventListener('change', handleDisplayModeChange);
         mediaQueryWco.removeEventListener('change', handleDisplayModeChange);
@@ -107,34 +120,10 @@ export function usePwaInstall(): PwaInstallState {
   }, [deferredPrompt]);
 
   const updateApp = useCallback(() => {
-    if ('serviceWorker' in navigator) {
-      // Reload as soon as the new service worker activates and claims the client
-      navigator.serviceWorker.addEventListener(
-        'controllerchange',
-        () => {
-          window.location.reload();
-        },
-        { once: true }
-      );
-
-      navigator.serviceWorker.getRegistrations().then((registrations) => {
-        let hasWaitingWorker = false;
-        for (const registration of registrations) {
-          registration.update().catch(() => undefined);
-          if (registration.waiting) {
-            hasWaitingWorker = true;
-            registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-          }
-        }
-        // Fallback reload if no worker was waiting
-        if (!hasWaitingWorker) {
-          window.location.reload();
-        }
-      });
-    } else {
-      window.location.reload();
-    }
+    window.dispatchEvent(new Event('pwa-activate-update'));
   }, []);
+
+  const dismissUpdate = useCallback(() => setIsUpdateAvailable(false), []);
 
   return {
     isInstallable,
@@ -143,5 +132,6 @@ export function usePwaInstall(): PwaInstallState {
     isUpdateAvailable,
     triggerInstall,
     updateApp,
+    dismissUpdate,
   };
 }

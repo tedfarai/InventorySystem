@@ -1,10 +1,8 @@
 import { Suspense, lazy, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-const ExcelSimulator = lazy(() => import('./components/simulator/ExcelSimulator').then((module) => ({ default: module.ExcelSimulator })));
+import { ExcelSimulator } from './components/simulator/ExcelSimulator';
 const AuditLogAnalyticsView = lazy(() => import('./components/audit/AuditLogAnalyticsView').then((module) => ({ default: module.AuditLogAnalyticsView })));
-const ElectronSuiteView = lazy(() => import('./components/electron/ElectronSuiteView').then((module) => ({ default: module.ElectronSuiteView })));
-import { DesktopWindowFrame } from './components/electron/DesktopWindowFrame';
 const ExportCenter = lazy(() => import('./components/export/ExportCenter').then((module) => ({ default: module.ExportCenter })));
 const StyleGuide = lazy(() => import('./components/styleguide/StyleGuide').then((module) => ({ default: module.StyleGuide })));
 const DocumentViewerModal = lazy(() => import('./components/simulator/DocumentViewerModal').then((module) => ({ default: module.DocumentViewerModal })));
@@ -35,6 +33,8 @@ import {
   signInFirebaseUser,
   signOutFirebaseUser,
 } from './services/firestoreInventory';
+import { clearFirestorePersistence } from './firebase';
+import { clearBinaryStore } from './db/indexedDbStorage';
 import { realtimeSyncService } from './db/realtimeSyncService';
 import {
   BackupReminderSettings,
@@ -44,7 +44,7 @@ import {
 } from './utils/backupReminders';
 import { asArray } from './utils/arrayUtils';
 
-export type AppTab = 'simulator' | 'audit' | 'electron' | 'export' | 'styleguide' | 'dashboard';
+export type AppTab = 'simulator' | 'audit' | 'export' | 'styleguide' | 'dashboard';
 
 function AppContent() {
   const [activeTab, setActiveTab] = useState<AppTab>('simulator');
@@ -65,7 +65,15 @@ function AppContent() {
   );
 
   const { showToast, removeToast } = useToast();
-  const { isInstallable, isInstalled, isOffline, isUpdateAvailable, triggerInstall, updateApp } = usePwaInstall();
+  const {
+    isInstallable,
+    isInstalled,
+    isOffline,
+    isUpdateAvailable,
+    triggerInstall,
+    updateApp,
+    dismissUpdate,
+  } = usePwaInstall();
 
   // URL Query Param Routing (for PWA shortcuts e.g. /?tab=audit or /?tab=simulator&action=delivery)
   useEffect(() => {
@@ -74,7 +82,7 @@ function AppContent() {
       const tabParam = params.get('tab');
       const actionParam = params.get('action');
 
-      if (tabParam && ['simulator', 'audit', 'electron', 'export', 'styleguide', 'dashboard'].includes(tabParam)) {
+      if (tabParam && ['simulator', 'audit', 'export', 'styleguide', 'dashboard'].includes(tabParam)) {
         setActiveTab(tabParam as AppTab);
         if (tabParam === 'dashboard') setActiveSheetTitle('Executive Dashboard');
         else if (tabParam === 'audit') setActiveSheetTitle('Audit Log Analytics');
@@ -248,6 +256,7 @@ function AppContent() {
     backupPolicy,
     currentUser,
     setCurrentUser,
+    clearUserDataForLogout,
     needsInitialSetup,
     syncStatus,
     pendingMutations,
@@ -257,7 +266,6 @@ function AppContent() {
     retryFailedMutation,
     discardFailedMutation,
     dismissSyncProgress,
-    handleResetData,
     handleCreateBackup,
     handleRestoreBackup,
     handleDeleteBackup,
@@ -292,12 +300,37 @@ function AppContent() {
   } = useSqliteProcurement();
 
   const handleLogout = useCallback(async () => {
-    await signOutFirebaseUser();
-    realtimeSyncService.setAuthenticated(false);
-    setCurrentUser(null);
-    await refreshAllFromSqlite();
-    showToast('Session Ended', 'info', 'Logged out successfully');
-  }, [refreshAllFromSqlite, setCurrentUser, showToast]);
+    const offlineDataCleanup = clearUserDataForLogout();
+    const cacheCleanup = Promise.resolve().then(async () => {
+      if (typeof caches === 'undefined') return;
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map((cacheName) => caches.delete(cacheName)));
+    });
+    const cleanupResults = await Promise.allSettled([
+      offlineDataCleanup,
+      clearBinaryStore(),
+      clearFirestorePersistence(),
+      cacheCleanup,
+      signOutFirebaseUser(),
+      Promise.resolve().then(() => localStorage.clear()),
+      Promise.resolve().then(() => sessionStorage.clear()),
+    ]);
+    const cleanupErrors = cleanupResults
+      .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+      .map((result) => result.reason);
+
+    if (cleanupErrors.length > 0) {
+      console.error('[Logout] Cached user data could not be fully cleared:', cleanupErrors);
+      showToast(
+        'Secure sign-out needs attention',
+        'error',
+        'Some offline data could not be cleared. Close other app tabs and refresh before sharing this device.'
+      );
+      return;
+    }
+
+    window.location.reload();
+  }, [clearUserDataForLogout, showToast]);
 
   // Low stock counter for indicators
   const safeStockItems = asArray<StockItem>(stockItems);
@@ -633,40 +666,6 @@ function AppContent() {
   // ==========================================
   return (
     <UsageTrendProvider movementLogs={movementLogs}>
-    <DesktopWindowFrame
-      title="Paramount Exports — Stationery & Cleaning Stock Inventory System"
-      theme={theme}
-      onToggleTheme={handleToggleTheme}
-      activeTab={activeTab}
-      setActiveTab={setActiveTab}
-      currentUser={currentUser ? { id: currentUser.IssuerID, name: currentUser.IssuerName } : null}
-      onLogout={() => { void handleLogout(); }}
-      onResetData={handleResetData}
-      stockCount={safeStockItems.length}
-      movementCount={movementLogs?.length || 0}
-      masterFolderPath={masterFolderPath}
-      onOpenIssueModal={() => {
-        setActiveTab('simulator');
-        setExternalSimulatorAction({ type: 'OPEN_TAB', tab: 'issue' });
-      }}
-      onOpenDeliveryModal={() => {
-        setActiveTab('simulator');
-        setExternalSimulatorAction({ type: 'OPEN_TAB', tab: 'delivery' });
-      }}
-      onOpenAdjustmentModal={() => {
-        setActiveTab('simulator');
-        setExternalSimulatorAction({ type: 'OPEN_TAB', tab: 'adjustment' });
-      }}
-      onOpenMasterFolderModal={() => {
-        setActiveTab('simulator');
-        setExternalSimulatorAction({ type: 'OPEN_MODAL', modal: 'folderConfig' });
-      }}
-      onOpenBackupModal={() => {
-        setActiveTab('simulator');
-        setExternalSimulatorAction({ type: 'OPEN_MODAL', modal: 'backupRecovery' });
-      }}
-      hideStatusBar={isMasterStockView}
-    >
       <div className="min-h-screen flex flex-col bg-[#f8fafc] dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
         {/* PWA In-App Install Banner */}
         {isInstallable && !isInstalled && (
@@ -686,18 +685,28 @@ function AppContent() {
 
         {/* PWA Update Toast Pill */}
         {isUpdateAvailable && (
-          <div className="bg-emerald-600 text-white px-4 py-2 flex items-center justify-between shadow-md text-xs font-semibold">
+          <div role="status" aria-live="polite" className="bg-emerald-600 text-white px-4 py-2 flex items-center justify-between shadow-md text-xs font-semibold">
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-emerald-200" />
-              <span>A newer version of Paramount Inventory is available.</span>
+              <span>Update available. Refresh to get the latest version.</span>
             </div>
-            <button
-              onClick={updateApp}
-              className="flex items-center gap-1 bg-white text-emerald-900 px-2.5 py-1 rounded font-bold hover:bg-emerald-50 cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Update Now</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={updateApp}
+                className="flex items-center gap-1 bg-white text-emerald-900 px-2.5 py-1 rounded font-bold hover:bg-emerald-50 cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Update Now</span>
+              </button>
+              <button
+                type="button"
+                onClick={dismissUpdate}
+                className="px-2.5 py-1 rounded border border-emerald-200 text-white font-semibold hover:bg-emerald-700"
+              >
+                Later
+              </button>
+            </div>
           </div>
         )}
 
@@ -856,14 +865,6 @@ function AppContent() {
               departments={departments}
               onOpenMovementDocument={handleOpenAuditMovementDocument}
               isLoading={isDataLoading}
-            />
-          )}
-
-          {activeTab === 'electron' && (
-            <ElectronSuiteView
-              stockItems={stockItems}
-              movementLogs={movementLogs}
-              departments={departments}
             />
           )}
 
@@ -1029,7 +1030,6 @@ function AppContent() {
           isInstallable={isInstallable}
         />
       </div>
-    </DesktopWindowFrame>
     </UsageTrendProvider>
   );
 }

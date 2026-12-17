@@ -3,10 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'node:fs';
 import path from 'path';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-function loadLocalFirebaseEnvFallback(): Record<string, string> {
-  if (process.env.VITE_FIREBASE_API_KEY) {
+function loadLocalFirebaseEnvFallback(mode: string): Record<string, string> {
+  const loaded = loadEnv(mode, process.cwd(), 'VITE_');
+  const effectiveApiKey = (process.env.VITE_FIREBASE_API_KEY || loaded.VITE_FIREBASE_API_KEY || '').trim();
+  if (effectiveApiKey) {
     return {};
   }
   const configPath = path.resolve(__dirname, 'firebase-applet-config.json');
@@ -16,26 +18,56 @@ function loadLocalFirebaseEnvFallback(): Record<string, string> {
   try {
     const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as Record<string, string>;
     const map: Record<string, string> = {};
-    if (parsed.apiKey) map['import.meta.env.VITE_FIREBASE_API_KEY'] = JSON.stringify(parsed.apiKey);
-    if (parsed.authDomain) map['import.meta.env.VITE_FIREBASE_AUTH_DOMAIN'] = JSON.stringify(parsed.authDomain);
-    if (parsed.projectId) map['import.meta.env.VITE_FIREBASE_PROJECT_ID'] = JSON.stringify(parsed.projectId);
-    if (parsed.storageBucket) map['import.meta.env.VITE_FIREBASE_STORAGE_BUCKET'] = JSON.stringify(parsed.storageBucket);
-    if (parsed.messagingSenderId) map['import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID'] = JSON.stringify(parsed.messagingSenderId);
-    if (parsed.appId) map['import.meta.env.VITE_FIREBASE_APP_ID'] = JSON.stringify(parsed.appId);
-    if (parsed.firestoreDatabaseId) map['import.meta.env.VITE_FIREBASE_DATABASE_ID'] = JSON.stringify(parsed.firestoreDatabaseId);
+    const assignIfMissing = (envKey: string, fallbackValue?: string) => {
+      const current = (process.env[envKey] || loaded[envKey] || '').trim();
+      if (!current && fallbackValue) {
+        map[`import.meta.env.${envKey}`] = JSON.stringify(fallbackValue);
+      }
+    };
+    assignIfMissing('VITE_FIREBASE_API_KEY', parsed.apiKey);
+    assignIfMissing('VITE_FIREBASE_AUTH_DOMAIN', parsed.authDomain);
+    assignIfMissing('VITE_FIREBASE_PROJECT_ID', parsed.projectId);
+    assignIfMissing('VITE_FIREBASE_STORAGE_BUCKET', parsed.storageBucket);
+    assignIfMissing('VITE_FIREBASE_MESSAGING_SENDER_ID', parsed.messagingSenderId);
+    assignIfMissing('VITE_FIREBASE_APP_ID', parsed.appId);
+    assignIfMissing('VITE_FIREBASE_MEASUREMENT_ID', parsed.measurementId);
+    assignIfMissing('VITE_FIREBASE_DATABASE_ID', parsed.firestoreDatabaseId);
     return map;
   } catch {
     return {};
   }
 }
 
-export default defineConfig(() => ({
-  define: loadLocalFirebaseEnvFallback(),
+export default defineConfig(({ mode }) => ({
+  define: loadLocalFirebaseEnvFallback(mode),
+  optimizeDeps: {
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'lucide-react',
+      'motion/react',
+      'recharts',
+      'd3',
+      'exceljs',
+      'jspdf',
+      'pdfjs-dist',
+      'jszip',
+      'idb',
+      'firebase/app',
+      'firebase/auth',
+      'firebase/firestore',
+      'firebase/analytics',
+      'workbox-window',
+    ],
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
       includeAssets: [
         'pwa-192x192.png',
         'pwa-512x512.png',
@@ -116,8 +148,8 @@ export default defineConfig(() => ({
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
         importScripts: ['sw-custom.js'],
         navigateFallback: '/index.html',
-        skipWaiting: true,
-        clientsClaim: true,
+        skipWaiting: false,
+        clientsClaim: false,
         cleanupOutdatedCaches: true,
       },
     }),
@@ -132,13 +164,16 @@ export default defineConfig(() => ({
           'vendor-icons': ['lucide-react'],
           'vendor-pdf': ['jspdf', 'pdfjs-dist'],
           'vendor-motion': ['motion'],
-          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          'vendor-firebase': ['firebase/app', 'firebase/auth', 'firebase/firestore', 'firebase/analytics'],
           'vendor-db': ['idb'],
         },
       },
     },
   },
-  resolve: { alias: { '@': path.resolve(__dirname, '.') } },
+  resolve: {
+    alias: { '@': path.resolve(__dirname, '.') },
+    dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+  },
   server: {
     host: '0.0.0.0',
     port: 3000,

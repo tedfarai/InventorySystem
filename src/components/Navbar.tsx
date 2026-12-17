@@ -8,7 +8,6 @@ import {
   Sun,
   Moon,
   Palette,
-  Cpu,
   Activity,
   Keyboard,
   Menu,
@@ -19,7 +18,7 @@ import { OfflineStatusBadge } from './pwa/OfflineStatusBadge';
 import { MultiUserPresenceBar } from './collaboration/MultiUserPresenceBar';
 import { UserPresence, CollaborativeEvent, CloudSyncStatus } from '../types';
 
-export type AppTab = 'simulator' | 'audit' | 'electron' | 'export' | 'styleguide' | 'dashboard';
+export type AppTab = 'simulator' | 'audit' | 'export' | 'styleguide' | 'dashboard';
 
 interface NavbarProps {
   activeTab: AppTab;
@@ -72,7 +71,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const navItems: { tab: AppTab; label: string; icon: React.FC<{ className?: string }> }[] = [
     { tab: 'simulator', label: 'Simulator', icon: LayoutGrid },
     { tab: 'audit', label: 'Audit & Analytics', icon: Activity },
-    { tab: 'electron', label: 'Electron Suite', icon: Cpu },
     { tab: 'styleguide', label: 'UI Style Guide', icon: Palette },
     { tab: 'export', label: 'Export', icon: Download },
   ];

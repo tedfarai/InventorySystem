@@ -13,7 +13,7 @@
 The **Paramount Procurement & Inventory Control System** is an enterprise-grade procurement, warehouse inventory simulation, and macro automation platform. It is engineered to:
 1. **Eliminate stockouts and ordering delays** through automated reorder threshold calculations and instant requisition processing.
 2. **Support Single-Source Centralized Collaboration**: Multiple users across an organization (Procurement Managers, Storekeepers, Superior Admins, and Auditors) work simultaneously against Cloud Firestore (`onSnapshot` real-time listeners + `runTransaction` concurrency guards) while retaining full offline resilience.
-3. **Deploy as a Native Desktop App Across All Platforms**: Installable as a standalone Progressive Web Application (PWA) with native window frames on Windows 11/10, macOS, and Linux distributions, as well as Electron desktop builds.
+3. **Deploy as a Progressive Web App Across All Platforms**: Installable as a standalone Progressive Web Application (PWA) on Windows 11/10, macOS, and Linux distributions.
 4. **Deliver Seamless Offline Persistence**: Uses Firestore `initializeFirestore` with `persistentLocalCache({ tabManager: persistentMultipleTabManager() })` alongside Workbox precaching and IndexedDB caching.
 5. **Bridge Web & Native Microsoft Excel**: Features full spreadsheet emulation with custom ribbons, UserForms, and a downloadable Excel VBA Macro Suite (`.bas`, `.frm`, Ribbon XML).
 
@@ -24,7 +24,7 @@ The **Paramount Procurement & Inventory Control System** is an enterprise-grade 
 ```
 +---------------------------------------------------------------------------------------------------+
 |                                     CROSS-PLATFORM CLIENT LAYERS                                  |
-|   Windows (PWA / Electron)   |   macOS (PWA / Electron)   |   Linux (PWA / Web App)               |
+|       Windows (PWA)          |       macOS (PWA)           |           Linux (PWA)                  |
 |---------------------------------------------------------------------------------------------------|
 |  +------------------------+  +------------------------+  +------------------------------------+  |
 |  |  Excel Simulator       |  |  Central Document Vault|  |  Audit Log & Movement Analytics    |  |

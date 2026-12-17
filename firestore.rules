@@ -18,6 +18,12 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isActiveUser() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -47,6 +53,47 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'Superior Admin'
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true;
+    }
+
+    function isInventoryManager() {
+      return isActiveUser()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in [
+          'Procurement Manager',
+          'Procurement Supervisor',
+          'Administrator',
+          'Master Inventory Controller',
+          'Inventory Controller',
+          'Manager',
+          'Supervisor'
+        ];
+    }
+
+    function hasInventoryPermission(permission) {
+      return isSuperiorAdmin() || (
+        isInventoryManager()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.permissions is map
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.permissions[permission] == true
+      );
+    }
+
+    function hasLinkedMovement(productId) {
+      return incoming().lastMovementId is string
+        && existsAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId))
+        && getAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId)).data.productId == productId
+        && getAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId)).data.previousQty == existing().quantity
+        && getAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId)).data.newQty == incoming().quantity
+        && getAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId)).data.performedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/stock_movements/$(incoming().lastMovementId)).data.timestamp == request.time;
+    }
+
+    function hasLinkedProductUpdate(data) {
+      return exists(/databases/$(database)/documents/products/$(data.productId))
+        && existsAfter(/databases/$(database)/documents/products/$(data.productId))
+        && get(/databases/$(database)/documents/products/$(data.productId)).data.quantity == data.previousQty
+        && getAfter(/databases/$(database)/documents/products/$(data.productId)).data.quantity == data.newQty
+        && getAfter(/databases/$(database)/documents/products/$(data.productId)).data.lastMovementId == data.id
+        && getAfter(/databases/$(database)/documents/products/$(data.productId)).data.updatedBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/products/$(data.productId)).data.updatedAt == request.time;
     }
 
     function isBootstrapCreate() {
@@ -94,6 +141,7 @@ service cloud.firestore {
           'sku', 'name', 'category', 'quantity', 'unit', 'minStockLevel',
           'unitPrice', 'currency', 'baseCurrency', 'normalizedUnitPrice',
           'totalValue', 'normalizedTotalValue', 'location', 'version',
+          'lastMovementId',
           'supplierName', 'lastSupplier', 'lastReceivedDate', 'description',
           'createdBy', 'updatedBy', 'createdAt', 'updatedAt'
         ])
@@ -110,6 +158,7 @@ service cloud.firestore {
         && isValidOptionalNumber(data, 'totalValue', 0)
         && isValidOptionalNumber(data, 'normalizedTotalValue', 0)
         && isValidOptionalNumber(data, 'version', 0)
+        && isValidOptionalString(data, 'lastMovementId', 128)
         && (!('currency' in data) || data.currency in ['USD', 'ZWG'])
         && (!('baseCurrency' in data) || data.baseCurrency in ['USD', 'ZWG'])
         && isValidOptionalString(data, 'location', 120)
@@ -142,6 +191,11 @@ service cloud.firestore {
         && (data.quantityChange is int || data.quantityChange is float)
         && (data.previousQty is int || data.previousQty is float) && data.previousQty >= 0
         && (data.newQty is int || data.newQty is float) && data.newQty >= 0
+        && (
+          (data.type == 'IN' && data.quantityChange > 0 && data.newQty == data.previousQty + data.quantityChange)
+          || (data.type == 'OUT' && data.quantityChange < 0 && data.newQty == data.previousQty + data.quantityChange)
+          || (data.type == 'ADJUSTMENT' && data.newQty == data.previousQty + data.quantityChange)
+        )
         && isValidString(data.reason, 0, 300)
         && data.performedBy == request.auth.uid
         && data.timestamp == request.time
@@ -300,10 +354,10 @@ service cloud.firestore {
 
     // 2. Products Collection (Atomic Inventory SKUs)
     match /products/{productId} {
-      allow get: if isSignedIn() && isValidId(productId);
-      allow list: if isSignedIn();
+      allow get: if isActiveUser() && isValidId(productId);
+      allow list: if isActiveUser();
 
-      allow create: if isSignedIn()
+      allow create: if hasInventoryPermission('createStockItems')
         && isValidId(productId)
         && isValidProduct(incoming())
         && incoming().sku == productId
@@ -311,79 +365,103 @@ service cloud.firestore {
         && incoming().updatedBy == request.auth.uid
         && incoming().updatedAt == request.time;
 
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && isValidId(productId)
         && isValidProduct(incoming())
         && incoming().sku == existing().sku
         && incoming().createdBy == existing().createdBy
         && incoming().updatedBy == request.auth.uid
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isSuperiorAdmin()
+          || (
+            incoming().quantity == existing().quantity
+            && hasInventoryPermission('editStockItems')
+          )
+          || (
+            incoming().quantity != existing().quantity
+            && hasLinkedMovement(productId)
+          )
+        );
 
       allow delete: if isValidId(productId) && isSuperiorAdmin();
     }
 
     // 3. Stock Movements (Strictly Immutable Audit Log)
     match /stock_movements/{movementId} {
-      allow get: if isSignedIn() && isValidId(movementId);
-      allow list: if isSignedIn();
+      allow get: if isActiveUser() && isValidId(movementId);
+      allow list: if isActiveUser();
 
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && isValidId(movementId)
         && isValidStockMovement(incoming())
-        && incoming().id == movementId;
+        && incoming().id == movementId
+        && (
+          isSuperiorAdmin()
+          || (
+            (
+              (incoming().type == 'IN' && hasInventoryPermission('receiveStock'))
+              || (incoming().type == 'OUT' && hasInventoryPermission('issueStock'))
+            )
+            && hasLinkedProductUpdate(incoming())
+          )
+        );
 
       allow update, delete: if false;
     }
 
     // 4. Departments & Managers
     match /departments/{deptId} {
-      allow get: if isSignedIn() && isValidId(deptId);
-      allow list: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(deptId) && isValidDepartment(incoming());
+      allow get: if isActiveUser() && isValidId(deptId);
+      allow list: if isActiveUser();
+      allow create, update: if isSuperiorAdmin() && isValidId(deptId) && isValidDepartment(incoming());
       allow delete: if isValidId(deptId) && isSuperiorAdmin();
     }
 
     match /managers/{managerId} {
-      allow get: if isSignedIn() && isValidId(managerId);
-      allow list: if isSignedIn();
-      allow create, update: if isSignedIn() && isValidId(managerId) && isValidManager(incoming());
+      allow get: if isActiveUser() && isValidId(managerId);
+      allow list: if isActiveUser();
+      allow create, update: if isSuperiorAdmin() && isValidId(managerId) && isValidManager(incoming());
       allow delete: if isValidId(managerId) && isSuperiorAdmin();
     }
 
     // 5. Immutable Operational Vouchers (SIV, GRN, Adjustment)
     match /issued_documents/{docId} {
-      allow get: if isSignedIn() && isValidId(docId);
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ISSUE';
+      allow get: if isActiveUser() && isValidId(docId);
+      allow list: if isActiveUser();
+      allow create: if hasInventoryPermission('issueStock') && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ISSUE';
       allow update, delete: if false;
     }
 
     match /received_documents/{docId} {
-      allow get: if isSignedIn() && isValidId(docId);
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'DELIVERY';
+      allow get: if isActiveUser() && isValidId(docId);
+      allow list: if isActiveUser();
+      allow create: if hasInventoryPermission('receiveStock') && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'DELIVERY';
       allow update, delete: if false;
     }
 
     match /adjustment_documents/{docId} {
-      allow get: if isSignedIn() && isValidId(docId);
-      allow list: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ADJUSTMENT';
+      allow get: if isActiveUser() && isValidId(docId);
+      allow list: if isActiveUser();
+      allow create: if isSuperiorAdmin() && isValidId(docId) && isValidVoucherDoc(incoming()) && incoming().docType == 'ADJUSTMENT';
       allow update, delete: if false;
     }
 
     // 6. Stock Adjustment Requests & Timed Access
     match /adjustment_requests/{requestId} {
-      allow get: if isSignedIn() && isValidId(requestId);
-      allow list: if isSignedIn();
+      allow get: if isActiveUser()
+        && isValidId(requestId)
+        && (isSuperiorAdmin() || existing().requesterUid == request.auth.uid);
+      allow list: if isActiveUser()
+        && (isSuperiorAdmin() || existing().requesterUid == request.auth.uid);
 
-      allow create: if isSignedIn()
+      allow create: if isActiveUser()
         && isValidId(requestId)
         && isValidAdjustmentRequest(incoming())
         && incoming().requesterUid == request.auth.uid
         && incoming().status == 'PENDING';
 
-      allow update: if isSignedIn()
+      allow update: if isActiveUser()
         && isValidId(requestId)
         && isValidAdjustmentRequest(incoming())
         && incoming().requesterUid == existing().requesterUid
@@ -391,6 +469,8 @@ service cloud.firestore {
         && (
           isSuperiorAdmin() ||
           (
+            isOwner(existing().requesterUid)
+            &&
             existing().status == 'TIMED_ACCESS_GRANTED'
             && incoming().diff(existing()).affectedKeys().hasOnly(['items', 'status', 'updatedAt', 'updatedBy'])
             && incoming().updatedBy == request.auth.uid
@@ -411,7 +491,7 @@ service cloud.firestore {
 
     // 8. System Settings & Bootstrap Lock
     match /settings/{settingId} {
-      allow get: if isSignedIn() && isValidId(settingId);
+      allow get: if isActiveUser() && isValidId(settingId);
       allow list: if isSuperiorAdmin();
 
       allow create: if isSignedIn()
