@@ -47,7 +47,8 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
-          projectId: pexstationeryinvetory
+          projectId: inventorysystem
+          target: pexinventory
 
       - name: Authenticate Google Cloud for Firestore Rules
         uses: google-github-actions/auth@v2
@@ -55,4 +56,4 @@ jobs:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Deploy Firestore Security Rules
-        run: npx --yes firebase-tools deploy --only firestore:rules --project pexstationeryinvetory --non-interactive
+        run: npx --yes firebase-tools deploy --only firestore:rules --project inventorysystem --non-interactive

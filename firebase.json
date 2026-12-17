@@ -4,6 +4,7 @@
     "rules": "firestore.rules"
   },
   "hosting": {
+    "target": "pexinventory",
     "public": "dist",
     "ignore": [
       "firebase.json",

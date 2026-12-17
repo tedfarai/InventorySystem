@@ -1,5 +1,14 @@
 {
   "projects": {
-    "default": "pexstationeryinvetory"
+    "default": "inventorysystem"
+  },
+  "targets": {
+    "inventorysystem": {
+      "hosting": {
+        "pexinventory": [
+          "pexinventory"
+        ]
+      }
+    }
   }
 }
