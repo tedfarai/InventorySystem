@@ -4,7 +4,7 @@
     "rules": "firestore.rules"
   },
   "hosting": {
-    "site": "paramount-inventory-2026",
+    "site": "paramount-inventory",
     "public": "dist",
     "cleanUrls": true,
     "trailingSlash": false,
