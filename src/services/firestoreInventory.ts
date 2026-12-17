@@ -63,6 +63,7 @@ import {
   getDefaultPermissionsForRole,
   sanitizePermissionsInput,
 } from '../utils/userPermissions';
+import { withFirebaseAuthConfigurationHandling } from '../utils/firebaseAuthErrors';
 import { getExchangeRate, normalizePriceAndValue } from '../utils/currencyUtils';
 
 export function sanitizeDocId(raw: string): string {
@@ -377,7 +378,9 @@ export async function fetchUserProfile(fbUser: FirebaseUser): Promise<AdminUser>
 
 export async function signInFirebaseUser(identifier: string, password: string): Promise<AdminUser> {
   const email = resolveEmailFromIdentifier(identifier);
-  const credential = await signInWithEmailAndPassword(auth, email, password);
+  const credential = await withFirebaseAuthConfigurationHandling(() =>
+    signInWithEmailAndPassword(auth, email, password)
+  );
   const profile = await fetchUserProfile(credential.user);
   if (!profile.Active) {
     await signOut(auth);
@@ -394,7 +397,9 @@ export async function registerFirebaseAccount(params: {
 }): Promise<AdminUser> {
   const email = params.email.trim().toLowerCase();
   const displayName = params.displayName.trim();
-  const cred = await createUserWithEmailAndPassword(auth, email, params.password);
+  const cred = await withFirebaseAuthConfigurationHandling(() =>
+    createUserWithEmailAndPassword(auth, email, params.password)
+  );
   await updateProfile(cred.user, { displayName }).catch(() => {});
 
   const bootstrapRef = doc(db, 'settings', 'bootstrap');
