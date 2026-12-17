@@ -1,5 +1,6 @@
 {
   "firestore": {
+    "database": "ai-studio-inventorysystem-e4953939-c02e-42f3-bd45-f12b44178682",
     "rules": "firestore.rules"
   },
   "hosting": {

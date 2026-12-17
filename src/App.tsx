@@ -1,7 +1,7 @@
 import { Suspense, lazy, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-const ExcelSimulator = lazy(() => import('./components/simulator/ExcelSimulator').then((module) => ({ default: module.ExcelSimulator })));
+import { ExcelSimulator } from './components/simulator/ExcelSimulator';
 const AuditLogAnalyticsView = lazy(() => import('./components/audit/AuditLogAnalyticsView').then((module) => ({ default: module.AuditLogAnalyticsView })));
 const ExportCenter = lazy(() => import('./components/export/ExportCenter').then((module) => ({ default: module.ExportCenter })));
 const StyleGuide = lazy(() => import('./components/styleguide/StyleGuide').then((module) => ({ default: module.StyleGuide })));
