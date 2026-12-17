@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build_and_deploy:
-    name: Build PWA and Deploy to Firebase
+    name: Build PWA and Deploy to pexinventory.web.app
     runs-on: ubuntu-latest
 
     steps:
@@ -42,18 +42,21 @@ jobs:
           VITE_FIREBASE_DATABASE_ID: ${{ secrets.VITE_FIREBASE_DATABASE_ID }}
         run: npm run build
 
-      - name: Deploy PWA to Firebase Hosting
+      - name: Authenticate Google Cloud & Firebase CLI
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+
+      - name: Ensure pexinventory Hosting Site Exists
+        run: npx --yes firebase-tools hosting:sites:create pexinventory --project inventorysystsem --non-interactive || true
+
+      - name: Deploy PWA to Firebase Hosting (pexinventory.web.app)
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
           projectId: inventorysystsem
-
-      - name: Authenticate Google Cloud for Firestore Rules
-        uses: google-github-actions/auth@v2
-        with:
-          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
       - name: Deploy Firestore Security Rules
         run: npx --yes firebase-tools deploy --only firestore:rules --project inventorysystsem --non-interactive
