@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build_and_deploy:
-    name: Build PWA and Deploy to pexinventory.web.app
+    name: Build PWA and Deploy to Firebase Hosting
     runs-on: ubuntu-latest
 
     steps:
@@ -47,16 +47,13 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
 
-      - name: Ensure pexinventory Hosting Site Exists
-        run: npx --yes firebase-tools hosting:sites:create pexinventory --project pexstationeryinvetory --non-interactive || true
-
-      - name: Deploy PWA to Firebase Hosting (pexinventory.web.app)
+      - name: Deploy PWA to Firebase Hosting
         uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           channelId: live
-          projectId: pexstationeryinvetory
+          projectId: paramount-inventory-2026
 
       - name: Deploy Firestore Security Rules
-        run: npx --yes firebase-tools deploy --only firestore:rules --project pexstationeryinvetory --non-interactive
+        run: npx --yes firebase-tools deploy --only firestore:rules --project paramount-inventory-2026 --non-interactive

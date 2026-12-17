@@ -1,10 +1,10 @@
 {
   "firestore": {
-    "database": "ai-studio-inventorysystem-e4953939-c02e-42f3-bd45-f12b44178682",
+    "database": "(default)",
     "rules": "firestore.rules"
   },
   "hosting": {
-    "site": "pexinventory",
+    "site": "paramount-inventory-2026",
     "public": "dist",
     "cleanUrls": true,
     "trailingSlash": false,
